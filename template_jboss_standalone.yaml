@@ -1,0 +1,3537 @@
+zabbix_export:
+  version: '8.0'
+  template_groups:
+    -
+      uuid: 'a571c0d144b14fd4a87a9d9b2aa9fcd6'
+      name: 'Templates/Applications'
+  templates:
+    -
+      uuid: '3ff5f5269ace4fe99835f1f11067a34a'
+      template: 'JBoss AS 7 standalone by Zabbix agent'
+      name: 'JBoss AS 7 standalone by Zabbix agent'
+      description: 'Linux standalone server. Local read-only CLI collector, JVM and standard JDBC pools. See README for prerequisites. Filters affect discovery only.'
+      groups:
+        -
+          name: 'Templates/Applications'
+      items:
+        -
+          uuid: 'c84c7236949e4903a65d8e3cd1fe28e0'
+          name: 'JBoss standalone: Snapshot'
+          key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          delay: '{$JBOSS.POLL}'
+          value_type: 'TEXT'
+          history: '0'
+          trends: '0'
+          preprocessing:
+            -
+              type: 'DISCARD_UNCHANGED'
+              parameters:
+                - ''
+            -
+              type: 'JAVASCRIPT'
+              parameters:
+                - 'var x=JSON.parse(value); if(typeof x.ts!==''number''||!x.pools||!Array.isArray(x.discovery)){throw ''Invalid snapshot'';} x.oldgc=x.oldgc||x.cms; x.younggc=x.younggc||x.parnew; x.classmem=x.classmem||x.perm; return JSON.stringify(x);'
+          tags:
+            -
+              tag: 'component'
+              value: 'collector'
+        -
+          uuid: '9ccf2f69b1244a8db8513e77b733a850'
+          name: 'JBoss: Snapshot time'
+          type: 'DEPENDENT'
+          key: 'jbas.ts'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''ts'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'ts'
+          units: 'unixtime'
+          triggers:
+            -
+              uuid: '57d5a7d594044eeda598383f38c78ce5'
+              name: 'JBoss: Missing or stale snapshot'
+              expression: '(nodata(/JBoss AS 7 standalone by Zabbix agent/jbas.ts,{$JBOSS.STALE})=1 or fuzzytime(/JBoss AS 7 standalone by Zabbix agent/jbas.ts,{$JBOSS.STALE})=0) and {$JBOSS.ALERTS.ENABLED}=1'
+              priority: 'HIGH'
+              description: 'No new snapshot or timestamps disagree. Check the timer, file access and clock synchronization. A fresh timestamp clears this alert.'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'collector'
+                -
+                  tag: 'scope'
+                  value: 'availability'
+              dependencies:
+                -
+                  name: 'JBoss: Java process absent'
+                  expression: '(max(/JBoss AS 7 standalone by Zabbix agent/proc.num["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}"],#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/proc.num["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}"],4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+                  recovery_expression: '(min(/JBoss AS 7 standalone by Zabbix agent/proc.num["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}"],#2)>0 and count(/JBoss AS 7 standalone by Zabbix agent/proc.num["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}"],4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+        -
+          uuid: 'a49c5248e2d84a60ae4f8b483e95ccd0'
+          name: 'JBoss: Server state equals running'
+          type: 'DEPENDENT'
+          key: 'jbas.running'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''running'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'running'
+          triggers:
+            -
+              uuid: '89623d1dc4ed41f49b5b1ad4d656cda4'
+              name: 'JBoss: Server not in running state'
+              expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.running,#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.running,4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+              priority: 'HIGH'
+              recovery_mode: 'RECOVERY_EXPRESSION'
+              recovery_expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.running,#2)=1 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.running,4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+              description: 'Two recent samples outside the running state. Inspect the server state string. A pending reload can also change the state. Two running samples clear it.'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jvm'
+                -
+                  tag: 'scope'
+                  value: 'availability'
+              dependencies:
+                -
+                  name: 'JBoss: Missing or stale snapshot'
+                  expression: '(nodata(/JBoss AS 7 standalone by Zabbix agent/jbas.ts,{$JBOSS.STALE})=1 or fuzzytime(/JBoss AS 7 standalone by Zabbix agent/jbas.ts,{$JBOSS.STALE})=0) and {$JBOSS.ALERTS.ENABLED}=1'
+        -
+          uuid: 'b8df061e5a554a869dc254bb8a9912a7'
+          name: 'JBoss: JVM uptime'
+          type: 'DEPENDENT'
+          key: 'jbas.uptime'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''uptime'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'uptime'
+          units: 'uptime'
+          triggers:
+            -
+              uuid: 'ab6b5be9fae34ef89622e5ebfce9cda3'
+              name: 'JBoss: JVM restart detected'
+              expression: '(change(/JBoss AS 7 standalone by Zabbix agent/jbas.uptime)<0) and {$JBOSS.ALERTS.ENABLED}=1'
+              priority: 'INFO'
+              description: 'A drop in JVM uptime indicates a restart. A non-decreasing sample clears the event.'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jvm'
+                -
+                  tag: 'scope'
+                  value: 'notice'
+        -
+          uuid: 'ba94553045dc405a926c552bf1d10062'
+          name: 'JBoss: Skipped datasources'
+          type: 'DEPENDENT'
+          key: 'jbas.skipped'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''skipped'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'skipped'
+          triggers:
+            -
+              uuid: '07b33d0be8f84738ae8c176d4cb75ab4'
+              name: 'JBoss: Some datasources skipped'
+              expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.skipped,#2)>0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.skipped,4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+              priority: 'WARNING'
+              recovery_mode: 'RECOVERY_EXPRESSION'
+              recovery_expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.skipped,#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.skipped,4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+              description: 'Some standard pools were not read in two consecutive samples. Check resource names, collection limit and pool statistics. Two clean samples clear it.'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+                -
+                  tag: 'scope'
+                  value: 'availability'
+              dependencies:
+                -
+                  name: 'JBoss: Required datasource missing or unreadable'
+                  expression: '(count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.readable,#2,"like","|{$JBOSS.DS.REQUIRED}|")=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.readable,4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+                  recovery_expression: '(count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.readable,#2,"like","|{$JBOSS.DS.REQUIRED}|")=2 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.readable,4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+        -
+          uuid: 'e0751dc87d0249b79e9f11276709ef93'
+          name: 'JBoss: Optional counters complete'
+          type: 'DEPENDENT'
+          key: 'jbas.extended'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''extended'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'extended'
+          triggers:
+            -
+              uuid: '57c7cfd7f0b3402480bb5e7cd83e43c9'
+              name: 'JBoss: Extended metrics unavailable'
+              expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.extended,#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.extended,4m)>=2 and {$JBOSS.OPTIONAL.ALERT}=1) and {$JBOSS.ALERTS.ENABLED}=1'
+              priority: 'INFO'
+              recovery_mode: 'RECOVERY_EXPRESSION'
+              recovery_expression: '((min(/JBoss AS 7 standalone by Zabbix agent/jbas.extended,#2)=1 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.extended,4m)>=2) or {$JBOSS.OPTIONAL.ALERT}=0) or {$JBOSS.ALERTS.ENABLED}=0'
+              description: 'Two incomplete snapshots. Check optional management resources and collector fallback. Two complete samples clear it.'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'collector'
+                -
+                  tag: 'scope'
+                  value: 'availability'
+              dependencies:
+                -
+                  name: 'JBoss: Some datasources skipped'
+                  expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.skipped,#2)>0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.skipped,4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+                  recovery_expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.skipped,#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.skipped,4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+        -
+          uuid: '211184aa2298403c99a19fd52c544469'
+          name: 'JBoss: Server state'
+          type: 'DEPENDENT'
+          key: 'jbas.state'
+          delay: '0'
+          history: '14d'
+          value_type: 'CHAR'
+          trends: '0'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''state'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'state'
+        -
+          uuid: '79df277c0d0f4991b375a97f53f267fd'
+          name: 'JBoss: Heap used'
+          type: 'DEPENDENT'
+          key: 'jbas.heap.used'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''heap''][''used'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'heap'
+          units: 'B'
+        -
+          uuid: 'c86c9e703c36494797162c95f0f06502'
+          name: 'JBoss: Heap committed'
+          type: 'DEPENDENT'
+          key: 'jbas.heap.committed'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''heap''][''committed'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'heap'
+          units: 'B'
+        -
+          uuid: '17d5c8985fd248c8b50f0327ae7d4b2c'
+          name: 'JBoss: Heap max'
+          type: 'DEPENDENT'
+          key: 'jbas.heap.max'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''heap''][''max'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'heap'
+          units: 'B'
+        -
+          uuid: '2039a04c02684e68a2b23da4551dc996'
+          name: 'JBoss: Heap utilization'
+          type: 'DEPENDENT'
+          key: 'jbas.heap.pct'
+          delay: '0'
+          history: '14d'
+          value_type: 'FLOAT'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''heap''][''pct'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'heap'
+          units: '%'
+          triggers:
+            -
+              uuid: '26540851bee14ba78c46d8d7b6e4322c'
+              name: 'JBoss: Heap utilization high'
+              expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.heap.pct,#10)>={$JBOSS.HEAP.WARN} and count(/JBoss AS 7 standalone by Zabbix agent/jbas.heap.pct,12m)>=10) and {$JBOSS.ALERTS.ENABLED}=1'
+              priority: 'WARNING'
+              recovery_mode: 'RECOVERY_EXPRESSION'
+              recovery_expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.heap.pct,#2)<({$JBOSS.HEAP.WARN}-5) and count(/JBoss AS 7 standalone by Zabbix agent/jbas.heap.pct,4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+              description: 'Ten elevated values within twelve minutes. Two recent readings strictly below the threshold minus five percentage points clear it. Check the memory trend and GC before changing limits.'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jvm'
+                -
+                  tag: 'scope'
+                  value: 'capacity'
+              dependencies:
+                -
+                  name: 'JBoss: Server not in running state'
+                  expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.running,#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.running,4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+                  recovery_expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.running,#2)=1 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.running,4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+        -
+          uuid: 'c28f5c45f21e409a9c42ddda64c4a2a3'
+          name: 'JBoss: Non-heap used'
+          type: 'DEPENDENT'
+          key: 'jbas.nonheap.used'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''nonheap''][''used'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'nonheap'
+          units: 'B'
+        -
+          uuid: '2a134934b5fe4b5db115f69fe1e4abc2'
+          name: 'JBoss: Non-heap committed'
+          type: 'DEPENDENT'
+          key: 'jbas.nonheap.committed'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''nonheap''][''committed'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'nonheap'
+          units: 'B'
+        -
+          uuid: '8997a2cdfc8e45289f73c4ae9b17a3cb'
+          name: 'JBoss: Non-heap max'
+          type: 'DEPENDENT'
+          key: 'jbas.nonheap.max'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''nonheap''][''max'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'nonheap'
+          units: 'B'
+        -
+          uuid: 'c0ea27b46dad4b78804b13fe02b59543'
+          name: 'JBoss: Non-heap utilization'
+          type: 'DEPENDENT'
+          key: 'jbas.nonheap.pct'
+          delay: '0'
+          history: '14d'
+          value_type: 'FLOAT'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''nonheap''][''pct'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'nonheap'
+          units: '%'
+        -
+          uuid: '54a108c42a324f7eb0edc32f13305460'
+          name: 'JBoss: Class memory used'
+          type: 'DEPENDENT'
+          key: 'jbas.classmem.used'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''classmem''][''used'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'classmem'
+          units: 'B'
+        -
+          uuid: '2bd13599723e4dafb1efb0aefb068518'
+          name: 'JBoss: Class memory committed'
+          type: 'DEPENDENT'
+          key: 'jbas.classmem.committed'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''classmem''][''committed'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'classmem'
+          units: 'B'
+        -
+          uuid: '145baf74e25d4d57a0c837e3dbbb2037'
+          name: 'JBoss: Class memory max'
+          type: 'DEPENDENT'
+          key: 'jbas.classmem.max'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''classmem''][''max'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'classmem'
+          units: 'B'
+        -
+          uuid: 'e9958f99f5f54c3fb9811fb21a04c262'
+          name: 'JBoss: Class memory utilization'
+          type: 'DEPENDENT'
+          key: 'jbas.classmem.pct'
+          delay: '0'
+          history: '14d'
+          value_type: 'FLOAT'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''classmem''][''pct'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'classmem'
+          units: '%'
+          triggers:
+            -
+              uuid: 'ef15bf85c8354e5c937640777cd3289d'
+              name: 'JBoss: Class memory utilization high'
+              expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.classmem.pct,#10)>={$JBOSS.CLASS.WARN} and count(/JBoss AS 7 standalone by Zabbix agent/jbas.classmem.pct,12m)>=10) and {$JBOSS.ALERTS.ENABLED}=1'
+              priority: 'WARNING'
+              recovery_mode: 'RECOVERY_EXPRESSION'
+              recovery_expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.classmem.pct,#2)<({$JBOSS.CLASS.WARN}-5) and count(/JBoss AS 7 standalone by Zabbix agent/jbas.classmem.pct,4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+              description: 'Ten elevated values within twelve minutes. Two recent readings strictly below the threshold minus five percentage points clear it. Check the memory trend and GC before changing limits.'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jvm'
+                -
+                  tag: 'scope'
+                  value: 'capacity'
+              dependencies:
+                -
+                  name: 'JBoss: Server not in running state'
+                  expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.running,#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.running,4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+                  recovery_expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.running,#2)=1 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.running,4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+        -
+          uuid: '5a5479ef342340f8812736ca3f9b89e5'
+          name: 'JBoss: thread count'
+          type: 'DEPENDENT'
+          key: 'jbas.threads.thread-count'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''threads''][''thread-count'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'threads'
+        -
+          uuid: 'e72cf0ffe03d4b75a78a46cfda6b556d'
+          name: 'JBoss: peak thread count'
+          type: 'DEPENDENT'
+          key: 'jbas.threads.peak-thread-count'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''threads''][''peak-thread-count'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'threads'
+        -
+          uuid: '68deb39a20de48cbb89a5ae678efaecc'
+          name: 'JBoss: daemon thread count'
+          type: 'DEPENDENT'
+          key: 'jbas.threads.daemon-thread-count'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''threads''][''daemon-thread-count'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'threads'
+        -
+          uuid: 'ad4dfadc19c4457799afa6897a565a0e'
+          name: 'JBoss: total started thread count'
+          type: 'DEPENDENT'
+          key: 'jbas.threads.total-started-thread-count'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''threads''][''total-started-thread-count'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'threads'
+        -
+          uuid: 'ffead418b97b47349b0d19ddc0e42443'
+          name: 'JBoss: Old GC collection-count'
+          type: 'DEPENDENT'
+          key: 'jbas.oldgc.collection-count'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''oldgc''][''collection-count'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'oldgc'
+        -
+          uuid: '3765418ed05a4ce5888200463ec17c58'
+          name: 'JBoss: Old GC collection-count per second'
+          type: 'DEPENDENT'
+          key: 'jbas.oldgc.collection-count.rate'
+          delay: '0'
+          history: '14d'
+          value_type: 'FLOAT'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''oldgc''][''collection-count'']'
+              error_handler: 'DISCARD_VALUE'
+            -
+              type: 'CHANGE_PER_SECOND'
+              parameters:
+                - ''
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'oldgc'
+          units: 'ops/s'
+        -
+          uuid: '213038919854484b994fda30fbdf8826'
+          name: 'JBoss: Old GC collection-time'
+          type: 'DEPENDENT'
+          key: 'jbas.oldgc.collection-time'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''oldgc''][''collection-time'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'oldgc'
+          units: 'ms'
+        -
+          uuid: '6f58651f817e418884bf4f7350000cc4'
+          name: 'JBoss: Old GC collection-time per second'
+          type: 'DEPENDENT'
+          key: 'jbas.oldgc.collection-time.rate'
+          delay: '0'
+          history: '14d'
+          value_type: 'FLOAT'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''oldgc''][''collection-time'']'
+              error_handler: 'DISCARD_VALUE'
+            -
+              type: 'CHANGE_PER_SECOND'
+              parameters:
+                - ''
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'oldgc'
+          units: 'ms/s'
+        -
+          uuid: '524f10304db04a93bcc14a87915c47a0'
+          name: 'JBoss: Young GC collection-count'
+          type: 'DEPENDENT'
+          key: 'jbas.younggc.collection-count'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''younggc''][''collection-count'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'younggc'
+        -
+          uuid: 'ba4e005cf3754e44af96b54a50b99943'
+          name: 'JBoss: Young GC collection-count per second'
+          type: 'DEPENDENT'
+          key: 'jbas.younggc.collection-count.rate'
+          delay: '0'
+          history: '14d'
+          value_type: 'FLOAT'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''younggc''][''collection-count'']'
+              error_handler: 'DISCARD_VALUE'
+            -
+              type: 'CHANGE_PER_SECOND'
+              parameters:
+                - ''
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'younggc'
+          units: 'ops/s'
+        -
+          uuid: 'acb45d2f51504d20b3f4da6aafde72b4'
+          name: 'JBoss: Young GC collection-time'
+          type: 'DEPENDENT'
+          key: 'jbas.younggc.collection-time'
+          delay: '0'
+          history: '14d'
+          value_type: 'UNSIGNED'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''younggc''][''collection-time'']'
+              error_handler: 'DISCARD_VALUE'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'younggc'
+          units: 'ms'
+        -
+          uuid: '6e2b3526936a4c048b1c3490056deff7'
+          name: 'JBoss: Young GC collection-time per second'
+          type: 'DEPENDENT'
+          key: 'jbas.younggc.collection-time.rate'
+          delay: '0'
+          history: '14d'
+          value_type: 'FLOAT'
+          trends: '180d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$[''younggc''][''collection-time'']'
+              error_handler: 'DISCARD_VALUE'
+            -
+              type: 'CHANGE_PER_SECOND'
+              parameters:
+                - ''
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          tags:
+            -
+              tag: 'component'
+              value: 'younggc'
+          units: 'ms/s'
+        -
+          uuid: '5119cc0f87734385886fee327e504e92'
+          name: 'JBoss: Java process count'
+          key: 'proc.num["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}"]'
+          delay: '1m'
+          history: '14d'
+          trends: '180d'
+          value_type: 'UNSIGNED'
+          tags:
+            -
+              tag: 'component'
+              value: 'process'
+          triggers:
+            -
+              uuid: '9b80fb4b35e145afad1cc1092397c6c3'
+              name: 'JBoss: Java process absent'
+              expression: '(max(/JBoss AS 7 standalone by Zabbix agent/proc.num["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}"],#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/proc.num["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}"],4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+              priority: 'HIGH'
+              recovery_mode: 'RECOVERY_EXPRESSION'
+              recovery_expression: '(min(/JBoss AS 7 standalone by Zabbix agent/proc.num["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}"],#2)>0 and count(/JBoss AS 7 standalone by Zabbix agent/proc.num["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}"],4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+              description: 'Two recent samples with no matching process. Verify process macros and service status. Two positive samples clear it.'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'process'
+                -
+                  tag: 'scope'
+                  value: 'availability'
+        -
+          uuid: '206cc825022d451294cfe5cd08755c35'
+          name: 'JBoss: Java resident memory'
+          key: 'proc.mem["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}",rss]'
+          delay: '1m'
+          history: '14d'
+          trends: '180d'
+          value_type: 'UNSIGNED'
+          tags:
+            -
+              tag: 'component'
+              value: 'process'
+          units: 'B'
+        -
+          uuid: 'e88931966c6f4bc1966cf2238ddee957'
+          name: 'JBoss: Java CPU utilization'
+          key: 'proc.cpu.util["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}",avg1]'
+          delay: '1m'
+          history: '14d'
+          trends: '180d'
+          value_type: 'FLOAT'
+          tags:
+            -
+              tag: 'component'
+              value: 'process'
+          units: '%'
+        -
+          uuid: '7e23fdffe1424109a9ab1d64fb479694'
+          name: 'JBoss: Readable datasource names'
+          type: 'DEPENDENT'
+          key: 'jbas.ds.readable'
+          delay: '0'
+          value_type: 'TEXT'
+          history: '1d'
+          trends: '0'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          preprocessing:
+            -
+              type: 'JAVASCRIPT'
+              parameters:
+                - 'var p=JSON.parse(value).pools, a=[''*'']; for(var k in p){if(Object.prototype.hasOwnProperty.call(p,k)&&typeof p[k].AvailableCount===''number''){a.push(k);}} return ''|''+a.sort().join(''|'')+''|'';'
+          tags:
+            -
+              tag: 'component'
+              value: 'jdbc'
+          triggers:
+            -
+              uuid: '3b3fa16d47b04a4f83e35d045c8a30f5'
+              name: 'JBoss: Required datasource missing or unreadable'
+              priority: 'HIGH'
+              expression: '(count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.readable,#2,"like","|{$JBOSS.DS.REQUIRED}|")=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.readable,4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+              recovery_mode: 'RECOVERY_EXPRESSION'
+              recovery_expression: '(count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.readable,#2,"like","|{$JBOSS.DS.REQUIRED}|")=2 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.readable,4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+              description: 'The configured exact pool name is missing from two readable lists. The required check ignores LLD filters. Check the collector and enabled pools. Two matches clear it.'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+                -
+                  tag: 'scope'
+                  value: 'availability'
+              dependencies:
+                -
+                  name: 'JBoss: Server not in running state'
+                  expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.running,#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.running,4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+                  recovery_expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.running,#2)=1 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.running,4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+      discovery_rules:
+        -
+          uuid: '9f8216459eda43d1be2eb9d90ce5ebf7'
+          name: 'JBoss standalone: Standard datasource discovery'
+          type: 'DEPENDENT'
+          key: 'jbas.ds.discovery'
+          delay: '0'
+          lifetime: '30d'
+          preprocessing:
+            -
+              type: 'JSONPATH'
+              parameters:
+                - '$.discovery'
+          master_item:
+            key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+          item_prototypes:
+            -
+              uuid: 'f92645a4ead44e939c24b719f6bfad28'
+              name: 'JDBC {#DS}: Minimum size'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.min[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''min'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+            -
+              uuid: 'a1921a061f814674b6b798e53bad5888'
+              name: 'JDBC {#DS}: Maximum size'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.max[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''max'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+            -
+              uuid: 'a631b728e11f4867bde39d89855457c4'
+              name: 'JDBC {#DS}: ActiveCount'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.ActiveCount[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''ActiveCount'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+            -
+              uuid: 'ce136cbe7b5946158b312663781ec6d7'
+              name: 'JDBC {#DS}: AvailableCount'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.AvailableCount[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''AvailableCount'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              trigger_prototypes:
+                -
+                  uuid: 'cf48ef6eff5b4d2884a288ddcdf3a30a'
+                  name: 'JDBC {#DS}: No available capacity'
+                  expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+                  priority: 'HIGH'
+                  recovery_mode: 'RECOVERY_EXPRESSION'
+                  recovery_expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],#2)>0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+                  description: 'Zero remaining capacity in two recent samples. Inspect pool usage and application wait errors. Two recent positive readings clear it.'
+                  tags:
+                    -
+                      tag: 'component'
+                      value: 'jdbc'
+                    -
+                      tag: 'scope'
+                      value: 'capacity'
+                    -
+                      tag: 'datasource'
+                      value: '{#DS}'
+                  dependencies:
+                    -
+                      name: 'JBoss: Server not in running state'
+                      expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.running,#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.running,4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+                      recovery_expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.running,#2)=1 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.running,4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+            -
+              uuid: '54208436bc774ef3b1649faf5e67be68'
+              name: 'JDBC {#DS}: AverageBlockingTime'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.AverageBlockingTime[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''AverageBlockingTime'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              units: 'ms'
+            -
+              uuid: '25a321ee17904741b073e334376e7020'
+              name: 'JDBC {#DS}: AverageCreationTime'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.AverageCreationTime[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''AverageCreationTime'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              units: 'ms'
+            -
+              uuid: '87df4b2dfd634c77868727f7e946021a'
+              name: 'JDBC {#DS}: CreatedCount'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.CreatedCount[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''CreatedCount'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+            -
+              uuid: '4e0cd1b1f13d47dc984626b9348e61c9'
+              name: 'JDBC {#DS}: CreatedCount per second'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.CreatedCount.rate[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'FLOAT'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''CreatedCount'']'
+                  error_handler: 'DISCARD_VALUE'
+                -
+                  type: 'CHANGE_PER_SECOND'
+                  parameters:
+                    - ''
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              units: 'ops/s'
+            -
+              uuid: '9e701a513f60461286493a28452ea071'
+              name: 'JDBC {#DS}: DestroyedCount'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.DestroyedCount[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''DestroyedCount'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+            -
+              uuid: '853acae2d12b469aaca8b0a479ae8270'
+              name: 'JDBC {#DS}: DestroyedCount per second'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.DestroyedCount.rate[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'FLOAT'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''DestroyedCount'']'
+                  error_handler: 'DISCARD_VALUE'
+                -
+                  type: 'CHANGE_PER_SECOND'
+                  parameters:
+                    - ''
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              units: 'ops/s'
+            -
+              uuid: 'e5ad2aed573f413d9fac06244c6b6cbd'
+              name: 'JDBC {#DS}: MaxCreationTime'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.MaxCreationTime[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''MaxCreationTime'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              units: 'ms'
+            -
+              uuid: '30978f56bf12423a9a12ef7f7d3efe5a'
+              name: 'JDBC {#DS}: MaxUsedCount'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.MaxUsedCount[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''MaxUsedCount'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+            -
+              uuid: '086776f5025e4d35966e0d124ab33ed1'
+              name: 'JDBC {#DS}: MaxWaitTime'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.MaxWaitTime[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''MaxWaitTime'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              units: 'ms'
+            -
+              uuid: 'fdb36c81219e41e499567b5d2d35375c'
+              name: 'JDBC {#DS}: TimedOut'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.TimedOut[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''TimedOut'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+            -
+              uuid: '673bc77e93dc4bf19659ef2e95430d5d'
+              name: 'JDBC {#DS}: TimedOut per second'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.TimedOut.rate[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'FLOAT'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''TimedOut'']'
+                  error_handler: 'DISCARD_VALUE'
+                -
+                  type: 'CHANGE_PER_SECOND'
+                  parameters:
+                    - ''
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              units: 'ops/s'
+            -
+              uuid: '22126ac052614844b346e090648a37ef'
+              name: 'JDBC {#DS}: TotalBlockingTime'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.TotalBlockingTime[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''TotalBlockingTime'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              units: 'ms'
+            -
+              uuid: '94737d196dd743cdaeee7a9f8a6687a2'
+              name: 'JDBC {#DS}: TotalCreationTime'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.TotalCreationTime[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''TotalCreationTime'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              units: 'ms'
+            -
+              uuid: '334c0c5226554a97a9e8c6b1ff3e53c6'
+              name: 'JDBC {#DS}: Estimated checked out'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.busy_est[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''busy_est'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              description: 'Uses reported InUseCount when available, otherwise estimates from maximum minus available permits. Validate for the installed pool implementation.'
+            -
+              uuid: 'd0ae6646e5ce46f2b2e706bed9c82fd7'
+              name: 'JDBC {#DS}: Estimated idle'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.idle_est[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''idle_est'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              description: 'Uses reported InUseCount when available, otherwise estimates from maximum minus available permits. Validate for the installed pool implementation.'
+            -
+              uuid: '2e7c7e9782cc443885039ecc80e2c967'
+              name: 'JDBC {#DS}: Estimated utilization'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.pct_est[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'FLOAT'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''pct_est'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              units: '%'
+              description: 'Uses reported InUseCount when available, otherwise estimates from maximum minus available permits. Validate for the installed pool implementation.'
+            -
+              uuid: '7a1afbc5b69846bdb4600210907d7c84'
+              name: 'JDBC {#DS}: Capacity estimate valid'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.valid[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''valid'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+              trigger_prototypes:
+                -
+                  uuid: '4d4896ec936a4d7ea7992df8267b7539'
+                  name: 'JDBC {#DS}: Capacity calculation unavailable'
+                  expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.valid[{#DS}],#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.valid[{#DS}],4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+                  priority: 'WARNING'
+                  recovery_mode: 'RECOVERY_EXPRESSION'
+                  recovery_expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.valid[{#DS}],#2)=1 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.valid[{#DS}],4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+                  description: 'Two unusable estimates. Check configured limits and available counters. Two valid readings clear it.'
+                  tags:
+                    -
+                      tag: 'component'
+                      value: 'jdbc'
+                    -
+                      tag: 'scope'
+                      value: 'data-quality'
+                    -
+                      tag: 'datasource'
+                      value: '{#DS}'
+                  dependencies:
+                    -
+                      name: 'JBoss: Server not in running state'
+                      expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.running,#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.running,4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+                      recovery_expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.running,#2)=1 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.running,4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+            -
+              uuid: '8d99c791ed474d21a1238dcd2981b549'
+              name: 'JDBC {#DS}: PreparedStatementCacheAccessCount'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.PreparedStatementCacheAccessCount[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''PreparedStatementCacheAccessCount'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+            -
+              uuid: '7c23032a6e2245c19d0cb7219f637b5a'
+              name: 'JDBC {#DS}: PreparedStatementCacheAddCount'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.PreparedStatementCacheAddCount[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''PreparedStatementCacheAddCount'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+            -
+              uuid: '23d7d8b26ce1434496144ef8d5afcf93'
+              name: 'JDBC {#DS}: PreparedStatementCacheCurrentSize'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.PreparedStatementCacheCurrentSize[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''PreparedStatementCacheCurrentSize'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+            -
+              uuid: 'cf871354f1374f49ad865172cc8b2af9'
+              name: 'JDBC {#DS}: PreparedStatementCacheDeleteCount'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.PreparedStatementCacheDeleteCount[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''PreparedStatementCacheDeleteCount'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+            -
+              uuid: 'cae758bd108e4fc3b618aa666bd7a4ee'
+              name: 'JDBC {#DS}: PreparedStatementCacheHitCount'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.PreparedStatementCacheHitCount[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''PreparedStatementCacheHitCount'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+            -
+              uuid: 'b82c406f14d44923a61819a7cb8259be'
+              name: 'JDBC {#DS}: PreparedStatementCacheMissCount'
+              type: 'DEPENDENT'
+              key: 'jbas.ds.PreparedStatementCacheMissCount[{#DS}]'
+              delay: '0'
+              history: '14d'
+              value_type: 'UNSIGNED'
+              trends: '180d'
+              preprocessing:
+                -
+                  type: 'JSONPATH'
+                  parameters:
+                    - '$.pools[''{#DS}''][''PreparedStatementCacheMissCount'']'
+                  error_handler: 'DISCARD_VALUE'
+              master_item:
+                key: 'vfs.file.contents["{$JBOSS.SNAPSHOT}",UTF-8]'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+          graph_prototypes:
+            -
+              uuid: '928202c1f8d842adb6135d6676d4776a'
+              name: 'Standalone - JDBC {#DS}: Capacity and usage'
+              graph_items:
+                -
+                  sortorder: '0'
+                  color: '159B82'
+                  item:
+                    host: 'JBoss AS 7 standalone by Zabbix agent'
+                    key: 'jbas.ds.busy_est[{#DS}]'
+                -
+                  sortorder: '1'
+                  color: '345DCF'
+                  item:
+                    host: 'JBoss AS 7 standalone by Zabbix agent'
+                    key: 'jbas.ds.AvailableCount[{#DS}]'
+                -
+                  sortorder: '2'
+                  color: 'D88125'
+                  item:
+                    host: 'JBoss AS 7 standalone by Zabbix agent'
+                    key: 'jbas.ds.max[{#DS}]'
+                -
+                  sortorder: '3'
+                  color: '932D85'
+                  item:
+                    host: 'JBoss AS 7 standalone by Zabbix agent'
+                    key: 'jbas.ds.MaxUsedCount[{#DS}]'
+            -
+              uuid: '20d9bec3360e42e69807364fc3279c96'
+              name: 'Standalone - JDBC {#DS}: Physical connections'
+              graph_items:
+                -
+                  sortorder: '0'
+                  color: '159B82'
+                  item:
+                    host: 'JBoss AS 7 standalone by Zabbix agent'
+                    key: 'jbas.ds.ActiveCount[{#DS}]'
+                -
+                  sortorder: '1'
+                  color: '345DCF'
+                  item:
+                    host: 'JBoss AS 7 standalone by Zabbix agent'
+                    key: 'jbas.ds.idle_est[{#DS}]'
+            -
+              uuid: 'd4f3040a5a8747f987993cb47be87191'
+              name: 'Standalone - JDBC {#DS}: Creation and blocking time'
+              graph_items:
+                -
+                  sortorder: '0'
+                  color: '159B82'
+                  item:
+                    host: 'JBoss AS 7 standalone by Zabbix agent'
+                    key: 'jbas.ds.AverageCreationTime[{#DS}]'
+                -
+                  sortorder: '1'
+                  color: '345DCF'
+                  item:
+                    host: 'JBoss AS 7 standalone by Zabbix agent'
+                    key: 'jbas.ds.AverageBlockingTime[{#DS}]'
+                -
+                  sortorder: '2'
+                  color: 'D88125'
+                  item:
+                    host: 'JBoss AS 7 standalone by Zabbix agent'
+                    key: 'jbas.ds.MaxWaitTime[{#DS}]'
+            -
+              uuid: '9e4f3e658aeb404b876210b513832744'
+              name: 'Standalone - JDBC {#DS}: Connection turnover'
+              graph_items:
+                -
+                  sortorder: '0'
+                  color: '159B82'
+                  item:
+                    host: 'JBoss AS 7 standalone by Zabbix agent'
+                    key: 'jbas.ds.CreatedCount.rate[{#DS}]'
+                -
+                  sortorder: '1'
+                  color: '345DCF'
+                  item:
+                    host: 'JBoss AS 7 standalone by Zabbix agent'
+                    key: 'jbas.ds.DestroyedCount.rate[{#DS}]'
+                -
+                  sortorder: '2'
+                  color: 'D88125'
+                  item:
+                    host: 'JBoss AS 7 standalone by Zabbix agent'
+                    key: 'jbas.ds.TimedOut.rate[{#DS}]'
+          filter:
+            evaltype: 'AND'
+            conditions:
+              -
+                macro: '{#DS}'
+                value: '{$JBOSS.DS.MATCHES}'
+                operator: 'MATCHES_REGEX'
+                formulaid: 'A'
+              -
+                macro: '{#DS}'
+                value: '{$JBOSS.DS.NOT_MATCHES}'
+                operator: 'NOT_MATCHES_REGEX'
+                formulaid: 'B'
+          trigger_prototypes:
+            -
+              uuid: '0b83508c8d7d4899a5a3a887124a05d7'
+              name: 'JDBC {#DS}: Sustained high utilization'
+              expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.pct_est[{#DS}],#5)>={$JBOSS.POOL.WARN:"{#DS}"} and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.pct_est[{#DS}],7m)>=5 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.pct_est[{#DS}],#3,"lt",{$JBOSS.POOL.HIGH:"{#DS}"})>=2 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.pct_est[{#DS}],5m)>=3 and min(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],#2)>0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+              priority: 'WARNING'
+              recovery_mode: 'RECOVERY_EXPRESSION'
+              recovery_expression: '((max(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.pct_est[{#DS}],#2)<({$JBOSS.POOL.WARN:"{#DS}"}-5) and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.pct_est[{#DS}],4m)>=2) or (min(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.pct_est[{#DS}],#3)>={$JBOSS.POOL.HIGH:"{#DS}"} and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.pct_est[{#DS}],5m)>=3 and min(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],#2)>0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],4m)>=2) or (max(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],4m)>=2)) or {$JBOSS.ALERTS.ENABLED}=0'
+              description: 'Five elevated values in seven minutes, two of the latest three below High and two positive capacity samples. Clears on escalation, exhaustion or two readings more than five points below Warning.'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+                -
+                  tag: 'scope'
+                  value: 'capacity'
+                -
+                  tag: 'datasource'
+                  value: '{#DS}'
+              dependencies:
+                -
+                  name: 'JDBC {#DS}: Capacity calculation unavailable'
+                  expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.valid[{#DS}],#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.valid[{#DS}],4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+                  recovery_expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.valid[{#DS}],#2)=1 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.valid[{#DS}],4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+            -
+              uuid: 'e26793b945be48c1aa6dce572a6f55f1'
+              name: 'JDBC {#DS}: Sustained critical utilization'
+              expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.pct_est[{#DS}],#3)>={$JBOSS.POOL.HIGH:"{#DS}"} and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.pct_est[{#DS}],5m)>=3 and min(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],#2)>0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+              priority: 'HIGH'
+              recovery_mode: 'RECOVERY_EXPRESSION'
+              recovery_expression: '((count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.pct_est[{#DS}],#3,"lt",{$JBOSS.POOL.HIGH:"{#DS}"})>=2 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.pct_est[{#DS}],5m)>=3) or (max(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.AvailableCount[{#DS}],4m)>=2)) or {$JBOSS.ALERTS.ENABLED}=0'
+              description: 'Three critical readings in five minutes with two positive capacity samples. Two of the latest three below High or confirmed exhaustion clear this tier. Check remaining capacity first.'
+              tags:
+                -
+                  tag: 'component'
+                  value: 'jdbc'
+                -
+                  tag: 'scope'
+                  value: 'capacity'
+                -
+                  tag: 'datasource'
+                  value: '{#DS}'
+              dependencies:
+                -
+                  name: 'JDBC {#DS}: Capacity calculation unavailable'
+                  expression: '(max(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.valid[{#DS}],#2)=0 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.valid[{#DS}],4m)>=2) and {$JBOSS.ALERTS.ENABLED}=1'
+                  recovery_expression: '(min(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.valid[{#DS}],#2)=1 and count(/JBoss AS 7 standalone by Zabbix agent/jbas.ds.valid[{#DS}],4m)>=2) or {$JBOSS.ALERTS.ENABLED}=0'
+      dashboards:
+        -
+          uuid: '78eecaa8a8bb4275b82e051d8f78cffe'
+          name: 'JBoss standalone pools and JVM'
+          pages:
+            -
+              name: 'Overview'
+              widgets:
+                -
+                  type: 'item'
+                  name: 'Server status'
+                  x: '0'
+                  y: '0'
+                  width: '18'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.running'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'time_color'
+                      value: 'FFFFFF'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.threshold'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.color'
+                      value: 'A43848'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.threshold'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.color'
+                      value: '11645B'
+                    -
+                      type: 'STRING'
+                      name: 'description'
+                      value: '{{ITEM.LASTVALUE}.regrepl("^1([.]0+)?$","RUNNING","^0([.]0+)?$","NOT RUNNING")}'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_size'
+                      value: '24'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_h_pos'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_v_pos'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'desc_color'
+                      value: 'FFFFFF'
+                    -
+                      type: 'STRING'
+                      name: 'bg_color'
+                      value: '43566B'
+                -
+                  type: 'item'
+                  name: 'JVM uptime'
+                  x: '18'
+                  y: '0'
+                  width: '18'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.uptime'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '25'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                -
+                  type: 'item'
+                  name: 'Java CPU · 1 min'
+                  x: '36'
+                  y: '0'
+                  width: '18'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'proc.cpu.util["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}",avg1]'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '33'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_places'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_size'
+                      value: '27'
+                    -
+                      type: 'INTEGER'
+                      name: 'units_size'
+                      value: '25'
+                -
+                  type: 'item'
+                  name: 'Resident memory'
+                  x: '54'
+                  y: '0'
+                  width: '18'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'proc.mem["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}",rss]'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '33'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_places'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_size'
+                      value: '27'
+                    -
+                      type: 'INTEGER'
+                      name: 'units_size'
+                      value: '25'
+                -
+                  type: 'gauge'
+                  name: 'Heap utilization'
+                  x: '0'
+                  y: '3'
+                  width: '24'
+                  height: '4'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.heap.pct'
+                    -
+                      type: 'STRING'
+                      name: 'min'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'max'
+                      value: '100'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '4'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.2'
+                      value: '5'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_arc_size'
+                      value: '15'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_places'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'scale_show_units'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.threshold'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.color'
+                      value: '129987'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.threshold'
+                      value: '85'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.color'
+                      value: 'E99B21'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.2.threshold'
+                      value: '95'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.2.color'
+                      value: 'DF495C'
+                    -
+                      type: 'INTEGER'
+                      name: 'th_show_arc'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'th_arc_size'
+                      value: '4'
+                    -
+                      type: 'INTEGER'
+                      name: 'scale_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '27'
+                    -
+                      type: 'INTEGER'
+                      name: 'units_size'
+                      value: '21'
+                -
+                  type: 'gauge'
+                  name: 'Non-heap utilization'
+                  x: '24'
+                  y: '3'
+                  width: '24'
+                  height: '4'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.nonheap.pct'
+                    -
+                      type: 'STRING'
+                      name: 'min'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'max'
+                      value: '100'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '4'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.2'
+                      value: '5'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_arc_size'
+                      value: '15'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_places'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'scale_show_units'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.threshold'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.color'
+                      value: '129987'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.threshold'
+                      value: '90'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.color'
+                      value: 'E99B21'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.2.threshold'
+                      value: '95'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.2.color'
+                      value: 'DF495C'
+                    -
+                      type: 'INTEGER'
+                      name: 'th_show_arc'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'th_arc_size'
+                      value: '4'
+                    -
+                      type: 'INTEGER'
+                      name: 'scale_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '27'
+                    -
+                      type: 'INTEGER'
+                      name: 'units_size'
+                      value: '21'
+                -
+                  type: 'gauge'
+                  name: 'Class memory utilization'
+                  x: '48'
+                  y: '3'
+                  width: '24'
+                  height: '4'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.classmem.pct'
+                    -
+                      type: 'STRING'
+                      name: 'min'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'max'
+                      value: '100'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '4'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.2'
+                      value: '5'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_arc_size'
+                      value: '15'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_places'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'scale_show_units'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.threshold'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.color'
+                      value: '129987'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.threshold'
+                      value: '90'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.color'
+                      value: 'E99B21'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.2.threshold'
+                      value: '95'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.2.color'
+                      value: 'DF495C'
+                    -
+                      type: 'INTEGER'
+                      name: 'th_show_arc'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'th_arc_size'
+                      value: '4'
+                    -
+                      type: 'INTEGER'
+                      name: 'scale_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '27'
+                    -
+                      type: 'INTEGER'
+                      name: 'units_size'
+                      value: '21'
+                -
+                  type: 'topitems'
+                  name: 'JDBC · Highest estimated utilization'
+                  x: '0'
+                  y: '7'
+                  width: '36'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'INTEGER'
+                      name: 'layout'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.items.0'
+                      value: 'JDBC *: Estimated utilization'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.display_value_as'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.display'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.decimal_places'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_order_by'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_order'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_limit'
+                      value: '5'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.min'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.max'
+                      value: '100'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.base_color'
+                      value: '168F86'
+                    -
+                      type: 'INTEGER'
+                      name: 'show_column_header'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.thresholds.0.threshold'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.thresholds.0.color'
+                      value: '129987'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.thresholds.1.threshold'
+                      value: '80'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.thresholds.1.color'
+                      value: 'E99B21'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.thresholds.2.threshold'
+                      value: '95'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.thresholds.2.color'
+                      value: 'DF495C'
+                -
+                  type: 'topitems'
+                  name: 'JDBC · Lowest available capacity'
+                  x: '36'
+                  y: '7'
+                  width: '36'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'INTEGER'
+                      name: 'layout'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.items.0'
+                      value: 'JDBC *: AvailableCount'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.display_value_as'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.display'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.decimal_places'
+                      value: '0'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_order_by'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_order'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_limit'
+                      value: '5'
+                    -
+                      type: 'INTEGER'
+                      name: 'show_column_header'
+                      value: '0'
+            -
+              name: 'JVM Performance'
+              widgets:
+                -
+                  type: 'item'
+                  name: 'Heap used'
+                  x: '0'
+                  y: '0'
+                  width: '18'
+                  height: '2'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.heap.used'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '33'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '14'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_places'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_size'
+                      value: '27'
+                    -
+                      type: 'INTEGER'
+                      name: 'units_size'
+                      value: '25'
+                -
+                  type: 'item'
+                  name: 'Live threads'
+                  x: '18'
+                  y: '0'
+                  width: '18'
+                  height: '2'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.threads.thread-count'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '33'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '14'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_places'
+                      value: '0'
+                -
+                  type: 'item'
+                  name: 'Young GC · time per second'
+                  x: '36'
+                  y: '0'
+                  width: '18'
+                  height: '2'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.younggc.collection-time.rate'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '33'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '14'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_places'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_size'
+                      value: '27'
+                    -
+                      type: 'INTEGER'
+                      name: 'units_size'
+                      value: '25'
+                -
+                  type: 'item'
+                  name: 'Old GC · time per second'
+                  x: '54'
+                  y: '0'
+                  width: '18'
+                  height: '2'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.oldgc.collection-time.rate'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '33'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '14'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_places'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_size'
+                      value: '27'
+                    -
+                      type: 'INTEGER'
+                      name: 'units_size'
+                      value: '25'
+                -
+                  type: 'graph'
+                  x: '0'
+                  y: '2'
+                  width: '36'
+                  height: '6'
+                  fields:
+                    -
+                      type: 'GRAPH'
+                      name: 'graphid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        name: 'Standalone - JBoss: Memory utilization'
+                    -
+                      type: 'STRING'
+                      name: 'reference'
+                      value: 'JBMEM'
+                    -
+                      type: 'STRING'
+                      name: 'time_period._reference'
+                      value: 'DASHBOARD._timeperiod'
+                -
+                  type: 'graph'
+                  x: '36'
+                  y: '2'
+                  width: '36'
+                  height: '6'
+                  fields:
+                    -
+                      type: 'GRAPH'
+                      name: 'graphid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        name: 'Standalone - JBoss: JVM threads'
+                    -
+                      type: 'STRING'
+                      name: 'reference'
+                      value: 'JBTHR'
+                    -
+                      type: 'STRING'
+                      name: 'time_period._reference'
+                      value: 'DASHBOARD._timeperiod'
+                -
+                  type: 'graph'
+                  x: '0'
+                  y: '8'
+                  width: '36'
+                  height: '6'
+                  fields:
+                    -
+                      type: 'GRAPH'
+                      name: 'graphid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        name: 'Standalone - JBoss: Collection time per second'
+                    -
+                      type: 'STRING'
+                      name: 'reference'
+                      value: 'JBGCX'
+                    -
+                      type: 'STRING'
+                      name: 'time_period._reference'
+                      value: 'DASHBOARD._timeperiod'
+                -
+                  type: 'graph'
+                  x: '36'
+                  y: '8'
+                  width: '36'
+                  height: '6'
+                  fields:
+                    -
+                      type: 'GRAPH'
+                      name: 'graphid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        name: 'Standalone - JBoss: Heap allocation'
+                    -
+                      type: 'STRING'
+                      name: 'reference'
+                      value: 'JBHEP'
+                    -
+                      type: 'STRING'
+                      name: 'time_period._reference'
+                      value: 'DASHBOARD._timeperiod'
+            -
+              name: 'JDBC Connection Pools'
+              widgets:
+                -
+                  type: 'topitems'
+                  name: 'JDBC · Estimated checked out'
+                  x: '0'
+                  y: '0'
+                  width: '36'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'INTEGER'
+                      name: 'layout'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.items.0'
+                      value: 'JDBC *: Estimated checked out'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.display_value_as'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.display'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.decimal_places'
+                      value: '0'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_order_by'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_order'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_limit'
+                      value: '5'
+                    -
+                      type: 'INTEGER'
+                      name: 'show_column_header'
+                      value: '0'
+                -
+                  type: 'topitems'
+                  name: 'JDBC · Estimated idle'
+                  x: '36'
+                  y: '0'
+                  width: '36'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'INTEGER'
+                      name: 'layout'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.items.0'
+                      value: 'JDBC *: Estimated idle'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.display_value_as'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.display'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.decimal_places'
+                      value: '0'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_order_by'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_order'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_limit'
+                      value: '5'
+                    -
+                      type: 'INTEGER'
+                      name: 'show_column_header'
+                      value: '0'
+                -
+                  type: 'graphprototype'
+                  x: '0'
+                  y: '3'
+                  width: '36'
+                  height: '6'
+                  fields:
+                    -
+                      type: 'GRAPH_PROTOTYPE'
+                      name: 'graphid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        name: 'Standalone - JDBC {#DS}: Capacity and usage'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'rows'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'reference'
+                      value: 'JBCAP'
+                    -
+                      type: 'STRING'
+                      name: 'time_period._reference'
+                      value: 'DASHBOARD._timeperiod'
+                -
+                  type: 'graphprototype'
+                  x: '36'
+                  y: '3'
+                  width: '36'
+                  height: '6'
+                  fields:
+                    -
+                      type: 'GRAPH_PROTOTYPE'
+                      name: 'graphid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        name: 'Standalone - JDBC {#DS}: Physical connections'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'rows'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'reference'
+                      value: 'JBPHY'
+                    -
+                      type: 'STRING'
+                      name: 'time_period._reference'
+                      value: 'DASHBOARD._timeperiod'
+                -
+                  type: 'graphprototype'
+                  x: '0'
+                  y: '9'
+                  width: '36'
+                  height: '6'
+                  fields:
+                    -
+                      type: 'GRAPH_PROTOTYPE'
+                      name: 'graphid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        name: 'Standalone - JDBC {#DS}: Creation and blocking time'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'rows'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'reference'
+                      value: 'JBWAI'
+                    -
+                      type: 'STRING'
+                      name: 'time_period._reference'
+                      value: 'DASHBOARD._timeperiod'
+                -
+                  type: 'graphprototype'
+                  x: '36'
+                  y: '9'
+                  width: '36'
+                  height: '6'
+                  fields:
+                    -
+                      type: 'GRAPH_PROTOTYPE'
+                      name: 'graphid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        name: 'Standalone - JDBC {#DS}: Connection turnover'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'rows'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'reference'
+                      value: 'JBCHG'
+                    -
+                      type: 'STRING'
+                      name: 'time_period._reference'
+                      value: 'DASHBOARD._timeperiod'
+            -
+              name: 'Diagnostics'
+              widgets:
+                -
+                  type: 'item'
+                  name: 'Server status'
+                  x: '0'
+                  y: '0'
+                  width: '18'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.running'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'time_color'
+                      value: 'FFFFFF'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.threshold'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.color'
+                      value: 'A43848'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.threshold'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.color'
+                      value: '11645B'
+                    -
+                      type: 'STRING'
+                      name: 'description'
+                      value: '{{ITEM.LASTVALUE}.regrepl("^1([.]0+)?$","RUNNING","^0([.]0+)?$","NOT RUNNING")}'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_size'
+                      value: '24'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_h_pos'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_v_pos'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'desc_color'
+                      value: 'FFFFFF'
+                    -
+                      type: 'STRING'
+                      name: 'bg_color'
+                      value: '43566B'
+                -
+                  type: 'item'
+                  name: 'Java processes · expected 1'
+                  x: '18'
+                  y: '0'
+                  width: '18'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'proc.num["{$JBOSS.PROC.NAME}","{$JBOSS.PROC.USER}",,"{$JBOSS.PROC.REGEX}"]'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '33'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'value_color'
+                      value: 'FFFFFF'
+                    -
+                      type: 'STRING'
+                      name: 'time_color'
+                      value: 'FFFFFF'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.threshold'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.color'
+                      value: 'A43848'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.threshold'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.color'
+                      value: '11645B'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.2.threshold'
+                      value: '2'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.2.color'
+                      value: '88531C'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_places'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'bg_color'
+                      value: '43566B'
+                -
+                  type: 'item'
+                  name: 'Skipped datasources'
+                  x: '36'
+                  y: '0'
+                  width: '18'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.skipped'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '33'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'value_color'
+                      value: 'FFFFFF'
+                    -
+                      type: 'STRING'
+                      name: 'time_color'
+                      value: 'FFFFFF'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.threshold'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.color'
+                      value: '11645B'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.threshold'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.color'
+                      value: '88531C'
+                    -
+                      type: 'INTEGER'
+                      name: 'decimal_places'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'bg_color'
+                      value: '43566B'
+                -
+                  type: 'item'
+                  name: 'Optional counters'
+                  x: '54'
+                  y: '0'
+                  width: '18'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.extended'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'time_color'
+                      value: 'FFFFFF'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.threshold'
+                      value: '0'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.0.color'
+                      value: '88531C'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.threshold'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'thresholds.1.color'
+                      value: '11645B'
+                    -
+                      type: 'STRING'
+                      name: 'description'
+                      value: '{{ITEM.LASTVALUE}.regrepl("^1([.]0+)?$","COMPLETE","^0([.]0+)?$","INCOMPLETE")}'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_size'
+                      value: '23'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_h_pos'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_v_pos'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'desc_color'
+                      value: 'FFFFFF'
+                    -
+                      type: 'STRING'
+                      name: 'bg_color'
+                      value: '43566B'
+                -
+                  type: 'item'
+                  name: 'Last snapshot · collector clock'
+                  x: '0'
+                  y: '3'
+                  width: '36'
+                  height: '2'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.ts'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '24'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                -
+                  type: 'item'
+                  name: 'Management state'
+                  x: '36'
+                  y: '3'
+                  width: '36'
+                  height: '2'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.state'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_size'
+                      value: '21'
+                    -
+                      type: 'INTEGER'
+                      name: 'value_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                -
+                  type: 'item'
+                  name: 'Readable datasources'
+                  x: '0'
+                  y: '5'
+                  width: '36'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'ITEM'
+                      name: 'itemid.0'
+                      value:
+                        host: 'JBoss AS 7 standalone by Zabbix agent'
+                        key: 'jbas.ds.readable'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.0'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'show.1'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_size'
+                      value: '12'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_v_pos'
+                      value: '2'
+                    -
+                      type: 'INTEGER'
+                      name: 'time_h_pos'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'description'
+                      value: '{{ITEM.LASTVALUE}.regrepl("^[|][*][|]$","No readable pools","^[|][*][|]","","[|]$","","[|]",", ")}'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_size'
+                      value: '16'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_bold'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_h_pos'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'desc_v_pos'
+                      value: '1'
+                -
+                  type: 'topitems'
+                  name: 'JDBC · Estimate validity · 1 valid / 0 unavailable'
+                  x: '36'
+                  y: '5'
+                  width: '36'
+                  height: '3'
+                  fields:
+                    -
+                      type: 'INTEGER'
+                      name: 'layout'
+                      value: '1'
+                    -
+                      type: 'STRING'
+                      name: 'columns.0.items.0'
+                      value: 'JDBC *: Capacity estimate valid'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.display_value_as'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.display'
+                      value: '1'
+                    -
+                      type: 'INTEGER'
+                      name: 'columns.0.decimal_places'
+                      value: '0'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_order_by'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_order'
+                      value: '3'
+                    -
+                      type: 'INTEGER'
+                      name: 'item_ordering_limit'
+                      value: '5'
+                    -
+                      type: 'INTEGER'
+                      name: 'show_column_header'
+                      value: '0'
+      macros:
+        -
+          macro: '{$JBOSS.SNAPSHOT}'
+          value: '/run/zabbix-jboss/snapshot.json'
+          description: 'Absolute local JSON file readable by the agent.'
+        -
+          macro: '{$JBOSS.POLL}'
+          value: '30s'
+          description: 'Agent read interval. Collector scheduling is local.'
+        -
+          macro: '{$JBOSS.STALE}'
+          value: '4m'
+          description: 'Maximum snapshot age and missing-data window.'
+        -
+          macro: '{$JBOSS.PROC.NAME}'
+          value: 'java'
+          description: 'Process executable name.'
+        -
+          macro: '{$JBOSS.PROC.USER}'
+          value: 'appserver'
+          description: 'Local service account running the application JVM.'
+        -
+          macro: '{$JBOSS.PROC.REGEX}'
+          value: 'org\.jboss\.as\.standalone'
+          description: 'Command line regular expression for the application JVM.'
+        -
+          macro: '{$JBOSS.DS.MATCHES}'
+          value: '.*'
+          description: 'Include standard datasource names matching this regular expression.'
+        -
+          macro: '{$JBOSS.DS.NOT_MATCHES}'
+          value: '^$'
+          description: 'Exclude matching names after the include filter.'
+        -
+          macro: '{$JBOSS.DS.REQUIRED}'
+          value: '*'
+          description: 'One exact required pool name. Asterisk disables this check. Independent of LLD.'
+        -
+          macro: '{$JBOSS.POOL.WARN}'
+          value: '80'
+          description: 'Estimated pool use warning in percent. Supports pool context.'
+        -
+          macro: '{$JBOSS.POOL.HIGH}'
+          value: '95'
+          description: 'Estimated pool use high threshold in percent. Supports pool context.'
+        -
+          macro: '{$JBOSS.HEAP.WARN}'
+          value: '85'
+          description: 'Heap utilization warning in percent.'
+        -
+          macro: '{$JBOSS.CLASS.WARN}'
+          value: '90'
+          description: 'Class memory utilization warning for JVMs with a finite maximum.'
+        -
+          macro: '{$JBOSS.OPTIONAL.ALERT}'
+          value: '1'
+          description: 'Set to 0 to mute the optional counter completeness alert.'
+        -
+          macro: '{$JBOSS.ALERTS.ENABLED}'
+          value: '1'
+          description: 'Set to 0 to suppress this template triggers during validation.'
+  graphs:
+    -
+      uuid: 'e3595e1a44d54b9aa55cf95a8e608e89'
+      name: 'Standalone - JBoss: Memory utilization'
+      graph_items:
+        -
+          sortorder: '0'
+          color: '159B82'
+          item:
+            host: 'JBoss AS 7 standalone by Zabbix agent'
+            key: 'jbas.heap.pct'
+        -
+          sortorder: '1'
+          color: '345DCF'
+          item:
+            host: 'JBoss AS 7 standalone by Zabbix agent'
+            key: 'jbas.nonheap.pct'
+        -
+          sortorder: '2'
+          color: 'D88125'
+          item:
+            host: 'JBoss AS 7 standalone by Zabbix agent'
+            key: 'jbas.classmem.pct'
+    -
+      uuid: 'e5be46f41564426db24e48e8e00103aa'
+      name: 'Standalone - JBoss: JVM threads'
+      graph_items:
+        -
+          sortorder: '0'
+          color: '159B82'
+          item:
+            host: 'JBoss AS 7 standalone by Zabbix agent'
+            key: 'jbas.threads.thread-count'
+        -
+          sortorder: '1'
+          color: '345DCF'
+          item:
+            host: 'JBoss AS 7 standalone by Zabbix agent'
+            key: 'jbas.threads.daemon-thread-count'
+        -
+          sortorder: '2'
+          color: 'D88125'
+          item:
+            host: 'JBoss AS 7 standalone by Zabbix agent'
+            key: 'jbas.threads.peak-thread-count'
+    -
+      uuid: '1ea83d3b4c6e461a9fb8c84cf209edf7'
+      name: 'Standalone - JBoss: Collection time per second'
+      graph_items:
+        -
+          sortorder: '0'
+          color: '159B82'
+          item:
+            host: 'JBoss AS 7 standalone by Zabbix agent'
+            key: 'jbas.oldgc.collection-time.rate'
+        -
+          sortorder: '1'
+          color: '345DCF'
+          item:
+            host: 'JBoss AS 7 standalone by Zabbix agent'
+            key: 'jbas.younggc.collection-time.rate'
+    -
+      uuid: 'c231311b142b4d50abb53e4a72ceb225'
+      name: 'Standalone - JBoss: Heap allocation'
+      graph_items:
+        -
+          sortorder: '0'
+          color: '159B82'
+          item:
+            host: 'JBoss AS 7 standalone by Zabbix agent'
+            key: 'jbas.heap.used'
+        -
+          sortorder: '1'
+          color: '345DCF'
+          item:
+            host: 'JBoss AS 7 standalone by Zabbix agent'
+            key: 'jbas.heap.committed'
+        -
+          sortorder: '2'
+          color: 'D88125'
+          item:
+            host: 'JBoss AS 7 standalone by Zabbix agent'
+            key: 'jbas.heap.max'
