@@ -153,3 +153,11 @@ class LocalChecks(unittest.TestCase):
             s.probe(s.sources(), None)
         for line in ('REQUIRED HOST OVERRIDES', 'KEEP TEMPLATE DEFAULTS', 'OPTIONAL ALERT SETTINGS'):
             self.assertIn(line, self.stdout.getvalue())
+
+    def test_quick_start_sequence(self):
+        guide = (ROOT/'QUICKSTART.md').read_text(encoding='utf-8')
+        self.assertEqual(guide.count('# Monitor your first JBoss'), 1)
+        headings = [line.split()[1] for line in guide.splitlines() if line.startswith('## ')]
+        self.assertEqual(headings, ['1.', '2.', '3.', '4.', '5.', 'If'])
+        self.assertEqual(guide.count('bash install.sh --install &&'), 1)
+        self.assertIn(r'^Orders\.EU$', guide)
