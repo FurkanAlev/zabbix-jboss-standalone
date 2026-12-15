@@ -1,5 +1,12 @@
 # Change history
 
+## 1.3.0
+
+- Added check-first Linux installation for a single JBoss AS 7 standalone JVM. Setup detects the application account, JDK, native management port, agent identity, standard datasources and supported JVM counters.
+- Added explicit installation, backed-up upgrade and removal commands. Setup validates the first snapshot as the agent account before enabling the timer.
+- Added installer tests for detection, conflicts, environment preservation and rollback.
+- Kept the v1.2.1 template, UUIDs, collector, service and timer unchanged. Existing working deployments need no changes.
+
 ## 1.2.1
 
 - Added text labels for server state and optional counters. The Diagnostics page now shows the original management state alongside the status indicator.

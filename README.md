@@ -1,6 +1,6 @@
 # JBoss AS 7 standalone by Zabbix agent
 
-**v1.2.1** · [MIT License](LICENSE) · Zabbix 8.0 · Linux · Python 3.9+
+**v1.3.0** · [MIT License](LICENSE) · Zabbix 8.0 · Linux · Python 3.9+
 
 A Zabbix 8.0 template for a standalone JBoss AS 7 server on Linux. It reads one local JSON snapshot, discovers standard JDBC pools and collects process metrics through a Zabbix agent. No credentials, Java Gateway, remote JMX or new management listener are required by this design.
 
@@ -25,6 +25,8 @@ A Zabbix 8.0 template for a standalone JBoss AS 7 server on Linux. It reads one 
 
 ## Upgrade
 
+**From v1.2.1** — No template reimport is needed. For optional local maintenance see [Upgrade or remove the local collector](#upgrade-or-remove-the-local-collector).
+
 **Upgrade from 1.2.0 or 1.1.0**. Export your installed template to a private backup first. In Data collection → Templates → Import, use `template_jboss_standalone.yaml`. Enable **Update existing** for template dashboards. Keep **Delete missing** and **Create new** off for this upgrade. Check that the preview only changes the dashboard pages. Any dashboard edits made locally may be replaced on every linked host. Retain the template link, host overrides, agent and timer. Roll back by importing your saved export with dashboard updates enabled. For an upgrade from 1.0.0 also follow [the trigger upgrade steps](ALERTS.md).
 
 ## Reading a pool under load
@@ -46,6 +48,45 @@ The timer runs the local collector under the application service account. The co
 Zabbix host macros configure selection and alerts. They do not issue shell commands or reconfigure the local service. Set paths, the management port and Java options locally. The datasource filter in Zabbix limits discovery, not which names reach the Zabbix server. Never commit real snapshots, local overrides, host exports or credentials.
 
 ## Install on a new Linux host
+
+### Automatic setup
+
+Use a root-owned working directory on the JBoss host. Download the [v1.3.0 release ZIP](https://github.com/FurkanAlev/zabbix-jboss-standalone/releases/download/v1.3.0/zabbix-jboss-standalone-v1.3.0-MIT.zip) and compare its SHA-256 with the digest on the [release page](https://github.com/FurkanAlev/zabbix-jboss-standalone/releases/tag/v1.3.0) before extracting it into a new directory. The ZIP contains the template and both setup scripts. The YAML alone cannot install the collector.
+
+Run these commands as root in the extracted project directory. Review the scripts first. If the template is already linked, temporarily set `{$JBOSS.ALERTS.ENABLED}` to `0` **on this host only** while you verify collection.
+
+```bash
+sha256sum -c SHA256SUMS &&
+python3 -B -m unittest discover -s tests &&
+bash install.sh --check
+```
+
+The default action is a read-only check. It launches the local CLI under the application account and prints the detected settings, readable pool names, validity count and host macros. Keep this output private. The check creates no persistent files or services. It requires Bash, systemd, `ss`, Python 3.9+ at `/usr/bin/python3`, one non-root standalone JVM, one separate non-root Zabbix agent identity and at least one readable standard datasource. It checks the pinned collector and service files before use.
+
+**After CHECK OK**, confirm the expected process, native port and datasource list. For a new installation run the following.
+
+```bash
+bash install.sh --install
+systemctl list-timers zabbix-jboss.timer
+journalctl -u zabbix-jboss.service -n 12 --no-pager
+```
+
+Setup repeats the checks, writes the files listed below, validates the systemd units and runs a one-shot collection. It checks the snapshot as the agent account before enabling one timer. It does not restart JBoss or the agent. If activation fails it attempts to undo its changes. Inspect the journal if the check fails. A successful one-shot service becomes inactive between runs.
+
+Import and link the YAML only if needed. Under **Data collection → Hosts → Macros**, use the printed process user and snapshot path. The default include expression discovers every supported pool. Set an exact required name only if a specific pool must always exist. After two collection cycles check that the snapshot timestamp advances, the Java process count is 1, the server is running and expected pools have fresh counters. Restore the previous alert setting after verification. The local read test cannot verify server-to-agent connectivity.
+
+**Overrides for a new installation.** Setup reads the standard native socket binding and port offset from the selected standalone XML, checks JVM properties and falls back to port 9999. It verifies that the JVM owns a matching listener. For a custom controller, set `MANAGEMENT_PORT` to the actual native port. To skip unsupported prepared statement cache counters, use `COLLECT_JDBC=0`. Repeat any overrides with both commands, for example `MANAGEMENT_PORT=10099 bash install.sh --check` then `MANAGEMENT_PORT=10099 bash install.sh --install`. Unrecognized GC or class memory resources remain unconfigured. Use the manual steps below for custom identities, paths or settings.
+
+### Upgrade or remove the local collector
+
+- **Already on v1.2.1** — The YAML, collector and unit examples are unchanged. No upgrade is required. Keep any working legacy installation in place.
+- **Standard layout** — `bash install.sh --check` detects the existing service. `bash install.sh --upgrade` backs up the five installed files under `/var/backups/zabbix-jboss/`, keeps the environment file unchanged, refreshes the stock code and units, tests collection and enables the timer. If the operation fails, setup attempts to restore the previous files and timer state. The backup contains local configuration. Keep it private.
+- **Removal** — Run `bash uninstall.sh --check` first, then `bash uninstall.sh --remove` only to remove the verified installation. It backs up the five files, stops and disables the collector timer, removes the local collector, environment, unit files, tmpfiles rule and runtime snapshot, and retains backups. Zabbix host settings and history remain in place. Adjust monitoring before removal to avoid stale-data alerts.
+- **Other layouts** — Both operations require the stock v1.2.1 or v1.3.0 layout, simple environment entries and matching unit contents and file modes. The scripts refuse legacy `jboss-monitor` installations, custom units, conflicting paths or systemd overrides. Do not run a second timer alongside an existing collector.
+
+The installer tests simulate service operations and rollback. Run the local check before making changes on a real host.
+
+### Manual alternative
 
 If this collector is already running, go to [Upgrade](#upgrade) instead. The files below use example paths. Set the Linux account, agent group and environment for the target machine before enabling the timer.
 
