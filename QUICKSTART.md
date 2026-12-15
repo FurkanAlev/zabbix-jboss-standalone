@@ -6,6 +6,8 @@
 
 ## 1. Check that this setup fits
 
+**Before running as root**, review [what setup reads and changes](HOW_IT_WORKS.md#before-you-install), the [installed files and permissions](HOW_IT_WORKS.md#files-and-directories) and [how to measure the cost of collection](HOW_IT_WORKS.md#server-impact). The preflight runs live CLI queries. On an existing standard installation, `bash install.sh --verify` reads the latest snapshot without starting the CLI.
+
 | Where | What you need |
 | --- | --- |
 | JBoss host | Linux with systemd, Bash, `ss`, Python 3.9+ at `/usr/bin/python3`, a compatible JDK and root access for setup |

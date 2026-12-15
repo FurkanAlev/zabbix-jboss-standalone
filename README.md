@@ -4,7 +4,20 @@
 
 A Zabbix 8.0 template for a standalone JBoss AS 7 server on Linux. It reads one local JSON snapshot, discovers standard JDBC pools and collects process metrics through a Zabbix agent. No credentials, Java Gateway, remote JMX or new management listener are required by this design.
 
-**[Start here · Quick start](QUICKSTART.md)** · [Template YAML](template_jboss_standalone.yaml) · [Previews](#dashboard-previews) · [Installation](#install-on-a-new-linux-host) · [Host macros](#host-macros) · [Dashboard](#dashboard-guide) · [Alert rules](ALERTS.md) · [Changes](CHANGELOG.md)
+**[Start here · Quick start](QUICKSTART.md)** · [How it works](HOW_IT_WORKS.md) · [Template YAML](template_jboss_standalone.yaml) · [Previews](#dashboard-previews) · [Installation](#install-on-a-new-linux-host) · [Host macros](#host-macros) · [Dashboard](#dashboard-guide) · [Alert rules](ALERTS.md) · [Changes](CHANGELOG.md)
+
+## Security and server impact
+
+| Before you install | What happens on the JBoss host |
+| --- | --- |
+| Privileges | Root runs setup. The collector runs as the existing JBoss user. The agent reads a group-readable JSON file. |
+| Host changes | Setup installs a Python script, configuration, a tmpfiles rule and two systemd units. It installs no packages and restarts neither JBoss nor the agent. |
+| Access | Read-only management queries use local CLI authentication over IPv4 loopback. No new listener, firewall rule, stored database password or direct SQL query is needed. |
+| Runtime cost | A timer starts a short-lived collector about once a minute. Each CLI invocation starts a Java process. Measure CPU and memory on your host. |
+
+**[Review the files, permissions and data flow](HOW_IT_WORKS.md)** · [Measure overhead](HOW_IT_WORKS.md#server-impact) · [Operations FAQ](HOW_IT_WORKS.md#frequently-asked-questions)
+
+## Dashboard overview
 
 [![Overview with server status, memory utilization gauges and four JDBC pools](docs/images/overview.png)](docs/images/overview.png)
 
