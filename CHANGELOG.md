@@ -1,5 +1,12 @@
 # Change history
 
+## 1.3.2
+
+- Grouped macro guidance under three numbered headings with aligned values and ASCII separators for SSH sessions. All three installer commands use the same report.
+- Listed detected pool names and marked the single-pool example as optional. Discovery and required-pool defaults stay unchanged.
+- Added separate result panels and next steps. Successful installations show counts from the agent-readable snapshot. New-host preflight repeats supported environment overrides in the suggested command.
+- Added terminal output tests and an example in the quick start. No template import, collector upgrade or restart is needed for working v1.3.1 installations.
+
 ## 1.3.1
 
 - Added a [quick start](QUICKSTART.md) with release integrity checks, setup, host macros, dashboard validation and troubleshooting.

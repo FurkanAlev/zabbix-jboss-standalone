@@ -1,6 +1,6 @@
 # Monitor your first JBoss AS 7 standalone server
 
-[Release v1.3.1](https://github.com/FurkanAlev/zabbix-jboss-standalone/releases/tag/v1.3.1) · [Full reference](https://github.com/FurkanAlev/zabbix-jboss-standalone/blob/v1.3.1/README.md) · [Alert rules](https://github.com/FurkanAlev/zabbix-jboss-standalone/blob/v1.3.1/ALERTS.md)
+[Release v1.3.2](https://github.com/FurkanAlev/zabbix-jboss-standalone/releases/tag/v1.3.2) · [Full reference](https://github.com/FurkanAlev/zabbix-jboss-standalone/blob/v1.3.2/README.md) · [Alert rules](https://github.com/FurkanAlev/zabbix-jboss-standalone/blob/v1.3.2/ALERTS.md)
 
 **Start with all standard pools.** In a typical installation you only need to match the process user in Zabbix. A required pool is an optional alerting decision. You can make it later.
 
@@ -13,9 +13,9 @@
 | Zabbix | Zabbix 8.0, a running agent or Agent 2 under a separate non-root account, and a host whose passive agent checks already work |
 | Download | `curl`, `mktemp` and `sha256sum` for the download steps below |
 
-The collector was exercised on Debian with AS 7.1.1.Final, a PostgreSQL datasource and Zabbix Agent 2. Multiple pools were tested with synthetic data. This walkthrough requires passive agent checks. Domain mode, XA-only deployments and multiple standalone JVMs are outside its scope. Other JBoss EAP or WildFly versions need separate validation. The collector considers up to 32 eligible pool names. See [scope](https://github.com/FurkanAlev/zabbix-jboss-standalone/blob/v1.3.1/README.md#scope) for name restrictions.
+The collector was exercised on Debian with AS 7.1.1.Final, a PostgreSQL datasource and Zabbix Agent 2. Multiple pools were tested with synthetic data. This walkthrough requires passive agent checks. Domain mode, XA-only deployments and multiple standalone JVMs are outside its scope. Other JBoss EAP or WildFly versions need separate validation. The collector considers up to 32 eligible pool names. See [scope](https://github.com/FurkanAlev/zabbix-jboss-standalone/blob/v1.3.2/README.md#scope) for name restrictions.
 
-**Already have a collector?** If a working timer already writes a compatible snapshot, keep it and skip to step 4. Check its actual path. The YAML is unchanged from v1.2.1 and v1.3.0. Running only `--check` on a previous release counts as a new installation.
+**Already have a collector?** If a working timer already writes a compatible snapshot, keep it and skip to step 4. Check its actual path. The YAML is unchanged from v1.2.1, v1.3.0 and v1.3.1. Running only `--check` on a previous release counts as a new installation.
 
 **Template already linked on a new host?** Open **Data collection → Hosts → your host → Macros → Inherited and host macros**. Record the effective `{$JBOSS.ALERTS.ENABLED}` value and whether it was inherited. For a quiet setup use **Change** to set it to `0` on this host and click **Update**. This suppresses template alarms. Restore it in step 5 or if you abandon setup.
 
@@ -26,8 +26,8 @@ Use a root Bash shell. This block downloads the complete ZIP into a new private 
 ```bash
 work=$(mktemp -d /root/zabbix-jboss.XXXXXXXX) &&
 cd "$work" &&
-base=https://github.com/FurkanAlev/zabbix-jboss-standalone/releases/download/v1.3.1 &&
-pkg=zabbix-jboss-standalone-v1.3.1-MIT.zip &&
+base=https://github.com/FurkanAlev/zabbix-jboss-standalone/releases/download/v1.3.2 &&
+pkg=zabbix-jboss-standalone-v1.3.2-MIT.zip &&
 curl -fL --retry 3 -o "$pkg" "$base/$pkg" &&
 curl -fL --retry 3 -o "$pkg.sha256" "$base/$pkg.sha256" &&
 sha256sum -c "$pkg.sha256" &&
@@ -45,13 +45,60 @@ bash install.sh --check
 
 Look for the test summary `OK`. Some tests simulate a CLI failure. Look for `CHECK OK` and confirm the application user, native port and expected pool names. The check reads live counters without installing a service. If the check suggests `--verify`, an installation already exists. Skip the install command and run the verification in step 3. If the check stops, see [troubleshooting](#if-you-get-stuck).
 
-Read the three sections of the report before proceeding.
+Read the three numbered sections under **ZABBIX HOST MACROS**. The same format appears after setup and during local verification. The **NEXT STEP** after the check shows the command for your host, including supported port and JDBC overrides for new installations.
 
 | Section | How to use it in step 4 |
 | --- | --- |
-| REQUIRED HOST OVERRIDES | Compare with effective values. For a stock installation with a different JVM user, the only required change is the process user. |
-| KEEP TEMPLATE DEFAULTS | Leave these inherited unless you have a specific reason to override them. Check for old host overrides. |
-| OPTIONAL ALERT SETTINGS | The names are choices. Keep the required-pool check off unless a particular datasource must exist. |
+| `[1] REQUIRED HOST OVERRIDES` | Compare with effective values. For a stock installation with a different JVM user, the only required change is the process user. |
+| `[2] KEEP TEMPLATE DEFAULTS` | Leave these inherited unless you have a specific reason to override them. Check for old host overrides. |
+| `[3] OPTIONAL ALERT SETTINGS` | The names are choices. Keep the required-pool check off unless a particular datasource must exist. |
+
+<details>
+<summary>Example terminal output for the demoapp account and the Orders pool</summary>
+
+```text
+========================================================================
+                           ZABBIX HOST MACROS
+========================================================================
+  Compare effective values in the Zabbix frontend.
+  The installer does not edit Zabbix. Enter only the value on the right.
+
+------------------------------------------------------------------------
+ [1] REQUIRED HOST OVERRIDES
+------------------------------------------------------------------------
+  {$JBOSS.PROC.USER}      = demoapp
+
+------------------------------------------------------------------------
+ [2] KEEP TEMPLATE DEFAULTS
+------------------------------------------------------------------------
+  {$JBOSS.SNAPSHOT}       = /run/zabbix-jboss/snapshot.json
+  {$JBOSS.DS.MATCHES}     = .*
+  {$JBOSS.DS.NOT_MATCHES} = ^$
+  {$JBOSS.DS.REQUIRED}    = *
+
+  Leave these inherited unless you need a different policy.
+  .* discovers all eligible pools.
+  * disables only the required-pool check.
+
+------------------------------------------------------------------------
+ [3] OPTIONAL ALERT SETTINGS
+------------------------------------------------------------------------
+  Available datasources:
+    - Orders
+
+  Keep * unless one pool must always be readable.
+  Example only, if this pool is mandatory:
+  {$JBOSS.DS.REQUIRED}    = Orders
+
+  For quiet testing only, temporarily suppress template alerts:
+  {$JBOSS.ALERTS.ENABLED} = 0
+  After checking Latest data, restore the previous value (usually 1).
+========================================================================
+```
+
+In this example only the process user needs an override. Keep `*` for the required pool unless the absence of Orders should trigger an alarm. With multiple pools the report lists every readable choice in alphabetical order.
+
+</details>
 
 Keep host-specific output private. The installer cannot read or change your Zabbix host settings.
 
@@ -65,13 +112,13 @@ systemctl is-active zabbix-jboss.timer &&
 systemctl list-timers zabbix-jboss.timer --no-pager
 ```
 
-Expect `SETUP OK` and an active timer. The one-shot service can show `inactive (dead)` between successful runs. The timer runs about once a minute. Installation does not restart the JVM or agent. Check the installed standard layout from the same extracted directory.
+Look for **INSTALLATION SUCCESSFUL**, `SETUP OK` and an active timer. The summary counts the datasources in the first snapshot read as the agent account. The one-shot service can show `inactive (dead)` between successful runs. The timer runs about once a minute. Installation does not restart the JVM or agent. Check the installed standard layout from the same extracted directory.
 
 ```bash
 bash install.sh --verify
 ```
 
-This read-only check inspects the installed files, timer, service result and running identities. It reads the existing snapshot as the agent account and checks JVM and JDBC data without launching the CLI or writing a new snapshot.
+Look for **LOCAL VERIFICATION** at the end of the output. This read-only check inspects the installed files, timer, service result and running identities. It reads the existing snapshot as the agent account and checks JVM and JDBC data without launching the CLI or writing a new snapshot.
 
 | Local status | Meaning |
 | --- | --- |
@@ -83,7 +130,7 @@ The 120-second window is a local installation check. The Zabbix stale-data alert
 
 ## 4. Connect Zabbix
 
-1. On the computer where you open Zabbix, [download the YAML](https://github.com/FurkanAlev/zabbix-jboss-standalone/releases/download/v1.3.1/template_jboss_standalone.yaml). If the v1.2.1 or v1.3.0 template is already imported, skip to point 3. For older templates follow the [upgrade guide](README.md#upgrade).
+1. On the computer where you open Zabbix, [download the YAML](https://github.com/FurkanAlev/zabbix-jboss-standalone/releases/download/v1.3.2/template_jboss_standalone.yaml). If the v1.2.1, v1.3.0 or v1.3.1 template is already imported, skip to point 3. For older templates follow the [upgrade guide](README.md#upgrade).
 2. In **Data collection → Templates → Import**, choose the YAML. For the first import enable **Create new**, leave **Delete missing** off and review the preview before importing.
 3. In **Data collection → Hosts**, open the monitored host. Link **JBoss AS 7 standalone by Zabbix agent** if needed. Keep your existing templates.
 4. Open **Macros → Inherited and host macros**. Compare the **effective** values with the table. Use **Change** only for values that need an override on this host. Save with **Update**. Do not edit the shared template for a single server.
@@ -132,7 +179,7 @@ Open **JBoss standalone pools and JVM** in the host dashboards. Confirm the expe
 
 | Symptom | First check |
 | --- | --- |
-| `install.sh: No such file or directory` | Run `pwd` and `ls`. Use the extracted v1.3.1 project root containing both `install.sh` and `setup/`. |
+| `install.sh: No such file or directory` | Run `pwd` and `ls`. Use the extracted v1.3.2 project root containing both `install.sh` and `setup/`. |
 | Wrong management port | Verify the native listener and local authentication. For a known custom port, use e.g. `MANAGEMENT_PORT=10099 bash install.sh --check`. Repeat that override with `--install`. |
 | Optional counter read fails | If only JDBC cache statistics are unsupported, retry with `COLLECT_JDBC=0` on both commands. Core pool statistics must still work. |
 | Collector works locally but there is no fresh Zabbix data | Check the host agent interface, passive checks, effective snapshot path, and the master item's error. Inspect `journalctl -u zabbix-jboss.service -n 12 --no-pager`. |

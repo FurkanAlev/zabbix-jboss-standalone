@@ -34,7 +34,7 @@ def sources():
     data = {}
     for name, digest in EXPECTED.items():
         b = (ROOT / name).read_bytes()
-        need(hashlib.sha256(b).hexdigest() == digest, 'v1.3.1 checksum mismatch for ' + name)
+        need(hashlib.sha256(b).hexdigest() == digest, 'v1.3.2 checksum mismatch for ' + name)
         data[Path(name).name] = b
     return data
 
@@ -271,7 +271,7 @@ def runtime_ok(uid, gid, snapshot=False):
 
 
 def read_existing(files):
-    # Only adopt the known stock v1.2.1 through v1.3.1 layout. Preserve the local env verbatim.
+    # Only adopt the known stock v1.2.1 through v1.3.2 layout. Preserve the local env verbatim.
     trusted(APP, True)
     trusted(CFG, True)
     need(set(APP.iterdir())=={SCRIPT} and set(CFG.iterdir())=={ENV}, 'Unexpected files in managed directories')
@@ -330,7 +330,9 @@ def check_service(user, agent, gid):
     run('systemctl','start',SERVICE.name)
     runtime_ok(user.pw_uid,gid,True)
     data=as_user(agent,gid,['/usr/bin/cat',str(SNAP)],{})
-    validate(json.loads(data))
+    sample = json.loads(data)
+    validate(sample)
+    return sample
 
 
 def clear_runtime():
@@ -381,10 +383,11 @@ def apply(new, user, agent, gid, old=None):
                 continue
             put(p,data,mode,replace=bool(old))
             created.append(p)
-        check_service(user,agent,gid)
+        sample = check_service(user,agent,gid)
         enabling=True
         run('systemctl','enable','--now',TIMER.name)
         run('systemctl','is-active','--quiet',TIMER.name)
+        return sample
     except BaseException:
         print('Change failed. Attempting rollback.',file=sys.stderr)
         if enabling:
@@ -414,10 +417,19 @@ def apply(new, user, agent, gid, old=None):
 
 
 
+WIDTH = 72
+BORDER = '=' * WIDTH
+RULE = '-' * WIDTH
+
+
+def panel(title, lines, stream=None):
+    """Write each report together, including when stdout is redirected."""
+    print('\n'.join(['', BORDER, title.center(WIDTH).rstrip(), BORDER,
+                     *lines, BORDER]), file=stream, flush=True)
+
+
 def host_guidance(username, snapshot, pools):
-    """Compare local values to the released template, never to a live Zabbix host."""
-    print('\nZabbix host macros (compare effective values in the frontend)')
-    print('The installer does not edit Zabbix. Enter only the value on the right.')
+    """Compare the detected host to the stock template without editing Zabbix."""
     settings = [
         ('PROC.USER', username, 'appserver'),
         ('SNAPSHOT', str(snapshot), '/run/zabbix-jboss/snapshot.json'),
@@ -425,25 +437,66 @@ def host_guidance(username, snapshot, pools):
         ('DS.NOT_MATCHES', '^$', '^$'),
         ('DS.REQUIRED', '*', '*'),
     ]
-    print('\nREQUIRED HOST OVERRIDES (relative to stock defaults)')
-    changed = False
-    for key, value, default in settings:
-        if value != default:
-            changed = True
-            print('  {$JBOSS.' + key + '} = ' + value)
-    if not changed:
-        print('  None. Check for previous host overrides.')
-    print('\nKEEP TEMPLATE DEFAULTS (no need to enter these)')
-    for key, value, default in settings:
-        if value == default:
-            print('  {$JBOSS.' + key + '} = ' + value)
-    print('  .* discovers all supported pools. * disables only the required-pool check.')
-    print('\nOPTIONAL ALERT SETTINGS')
-    print('  To require one pool, set {$JBOSS.DS.REQUIRED} to ONE exact name below.')
-    print('  Available choices:', ', '.join(sorted(pools)))
-    print('  Keep * if no specific pool is mandatory. Discovery is independent.')
-    print('  For quiet testing only, temporarily set {$JBOSS.ALERTS.ENABLED} to 0.')
-    print('  After checking Latest data, restore the original setting (normally 1).\n')
+    names = sorted(pools)
+    width = len('{$JBOSS.ALERTS.ENABLED}')
+
+    def row(key, value):
+        return '  ' + ('{$JBOSS.' + key + '}').ljust(width) + ' = ' + value
+
+    required = [row(k, v) for k, v, default in settings if v != default]
+    defaults = [row(k, v) for k, v, default in settings if v == default]
+    lines = [
+        '  Compare effective values in the Zabbix frontend.',
+        '  The installer does not edit Zabbix. Enter only the value on the right.',
+        '', RULE, ' [1] REQUIRED HOST OVERRIDES', RULE,
+        *(required or ['  None. Check for previous host overrides.']),
+        '', RULE, ' [2] KEEP TEMPLATE DEFAULTS', RULE,
+        *defaults, '',
+        '  Leave these inherited unless you need a different policy.',
+        '  .* discovers all eligible pools.',
+        '  * disables only the required-pool check.',
+        '', RULE, ' [3] OPTIONAL ALERT SETTINGS', RULE,
+        '  Available datasources:',
+        *('    - ' + name for name in names),
+        '',
+        '  Keep * unless one pool must always be readable.',
+    ]
+    if len(names) == 1:
+        lines += ['  Example only, if this pool is mandatory:', row('DS.REQUIRED', names[0])]
+    else:
+        lines += ['  To require one pool, set {$JBOSS.DS.REQUIRED} to its exact name.']
+    lines += [
+        '', '  For quiet testing only, temporarily suppress template alerts:',
+        row('ALERTS.ENABLED', '0'),
+        '  After checking Latest data, restore the previous value (usually 1).',
+    ]
+    panel('ZABBIX HOST MACROS', lines)
+
+
+def check_result(existing):
+    command = 'bash install.sh ' + ('--verify' if existing else '--install')
+    if not existing:
+        # Only echo validated setup values, never arbitrary environment entries.
+        opts = []
+        for key, pattern in [('MANAGEMENT_PORT', r'[0-9]{1,5}'), ('COLLECT_JDBC', r'[01]')]:
+            value = os.getenv(key)
+            if value and re.fullmatch(pattern, value):
+                opts.append(key + '=' + value)
+        command = ' '.join(opts + [command])
+    state = 'Existing installation detected.' if existing else 'Ready for a new installation.'
+    panel('CHECK OK', ['  No changes. ' + state, '', '  NEXT STEP', '  ' + command])
+
+
+def setup_result(sample, upgrade):
+    panel('UPGRADE SUCCESSFUL' if upgrade else 'INSTALLATION SUCCESSFUL', [
+        '  SETUP OK. zabbix-jboss.timer active.', '',
+        '  Collector service    : OK',
+        '  Systemd timer        : ACTIVE',
+        '  Snapshot access      : OK',
+        '  Datasources          : ' + str(len(sample['pools'])),
+        '  Skipped datasources  : ' + str(sample['skipped']),
+        '', '  NEXT STEP', '  bash install.sh --verify',
+    ])
 
 
 # The child opens the snapshot with the agent identity. Never execute a file
@@ -497,7 +550,8 @@ def check_snapshot(raw, cfg):
          and all(isinstance(row, dict) and isinstance(row.get('{#DS}'), str) for row in discovery)
          and {row['{#DS}'] for row in discovery} == set(pools),
          'Datasource discovery list does not match the collected pools')
-    print('[PASS] JDBC pool counters and discovery (%d pools)' % len(pools))
+    unit = 'pool' if len(pools) == 1 else 'pools'
+    print('[PASS] JDBC pool counters and discovery (%d %s)' % (len(pools), unit))
     if data.get('extended') != 1:
         warnings.append('Optional counter collection incomplete. Inspect the service journal.')
     for option, section, counter in [('OLD_GC', 'oldgc', 'collection-count'),
@@ -531,10 +585,14 @@ def verify(files):
     print('[PASS] Snapshot permissions and read access as ' + agent.pw_name)
     pools, warnings = check_snapshot(raw, cfg)
     host_guidance(name, cfg['SNAPSHOT'], pools)
-    for warning in warnings:
-        print('[WARN]', warning)
-    print('Local monitoring status:', 'WARNING' if warnings else 'HEALTHY')
-    print('Next: check Monitoring > Latest data in Zabbix. Delivery and SQL access are untested.')
+    status = 'WARNING' if warnings else 'HEALTHY'
+    panel('LOCAL VERIFICATION', [
+        '  Local monitoring status: ' + status,
+        *('  [WARN] ' + warning for warning in warnings),
+        '', '  NEXT STEP',
+        '  Review the warnings above.' if warnings else '  Check Monitoring > Latest data in Zabbix.',
+        '  Delivery and SQL access are untested.',
+    ])
     return 2 if warnings else 0
 
 
@@ -550,7 +608,7 @@ def identities():
     return user, agent, gid, group, home, pid, (jdk, args)
 
 
-def probe(files,existing):
+def probe(files,existing,show_guidance=True):
     user,agent,gid,group,home,pid,(jdk,args)=identities()
     uid=user.pw_uid
     code=files[SCRIPT.name]
@@ -579,7 +637,8 @@ def probe(files,existing):
         print(k+'='+cfg.get(k,'(optional, not selected)'))
     sample = json.loads(as_user(user,user.pw_gid,PY+['-'],cfg,code))
     validate(sample)
-    host_guidance(user.pw_name, cfg['SNAPSHOT'], sample['pools'])
+    if show_guidance:
+        host_guidance(user.pw_name, cfg['SNAPSHOT'], sample['pools'])
     return render(files,env_bytes,user.pw_name,group),user,agent,gid
 
 
@@ -617,14 +676,13 @@ def main(argv):
             else:
                 print('CHECK OK. No changes. Run bash uninstall.sh --remove to back up and remove.')
             return
-        plan=probe(files,current)
+        plan=probe(files,current,show_guidance=(action=='--check'))
         if action=='--check':
-            print('CHECK OK. No changes. Next: bash install.sh', '--verify' if current else '--install')
-            if not current and (os.getenv('MANAGEMENT_PORT') or os.getenv('COLLECT_JDBC')):
-                print('Repeat your MANAGEMENT_PORT or COLLECT_JDBC overrides with --install.')
+            check_result(current is not None)
             return
-        apply(*plan,old=old)
-        print('SETUP OK. zabbix-jboss.timer active. Next: bash install.sh --verify')
+        sample = apply(*plan,old=old)
+        host_guidance(plan[1].pw_name, SNAP, sample['pools'])
+        setup_result(sample, action=='--upgrade')
     finally:
         os.close(lock)
 
@@ -634,5 +692,6 @@ if __name__=='__main__':
         sys.exit(main(sys.argv[1:]))
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as exc:
         label = '[FAIL] Local monitoring status: FAILED.' if sys.argv[1:]==['--verify'] else 'STOP:'
-        print(label,exc,file=sys.stderr)
+        panel('CHECK FAILED' if sys.argv[1:]==['--verify'] else 'STOPPED',
+              ['  ' + label + ' ' + str(exc)], stream=sys.stderr)
         sys.exit(1)

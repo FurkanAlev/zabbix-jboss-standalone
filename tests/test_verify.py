@@ -41,26 +41,31 @@ class LocalChecks(unittest.TestCase):
         report = self.stdout.getvalue()
         self.assertIn('None. Check for previous host overrides.', report)
         template = (ROOT/'template_jboss_standalone.yaml').read_text(encoding='utf-8')
-        values = [line.strip().split(' = ') for line in report.splitlines() if ' = ' in line]
+        values = [line.split() for line in report.split(' [3]')[0].splitlines()
+                  if line.strip().startswith('{$JBOSS.')]
         self.assertEqual(len(values), 5)
-        for macro, value in values:
+        for macro, eq, value in values:
+            self.assertEqual(eq, '=')
             self.assertIn("macro: '%s'\n          value: '%s'" % (macro, value), template)
 
     def test_one_pool_is_optional(self):
         s.host_guidance('demoapp', '/run/zabbix-jboss/snapshot.json', ['Orders'])
         required, rest = self.stdout.getvalue().split('KEEP TEMPLATE DEFAULTS')
-        self.assertIn('{$JBOSS.PROC.USER} = demoapp', required)
+        self.assertIn('{$JBOSS.PROC.USER} = demoapp', ' '.join(required.split()))
         self.assertNotIn('DS.', required)
         self.assertNotIn('SNAPSHOT', required)
-        self.assertIn('{$JBOSS.DS.REQUIRED} = *', rest)
-        self.assertIn('Available choices: Orders', rest)
-        self.assertNotIn('DS.REQUIRED} = Orders', rest)
+        defaults, optional = rest.split('[3] OPTIONAL ALERT SETTINGS')
+        self.assertIn('{$JBOSS.DS.REQUIRED} = *', ' '.join(defaults.split()))
+        self.assertNotIn('Orders', required + defaults)
+        self.assertIn('Example only', optional)
+        self.assertIn('{$JBOSS.DS.REQUIRED} = Orders', ' '.join(optional.split()))
 
     def test_two_pools_and_custom_path(self):
         s.host_guidance('appserver', '/tmp/example.json', ['Search', 'Orders'])
         required, rest = self.stdout.getvalue().split('KEEP TEMPLATE DEFAULTS')
-        self.assertIn('SNAPSHOT} = /tmp/example.json', required)
-        self.assertIn('Available choices: Orders, Search', rest)
+        self.assertIn('SNAPSHOT} = /tmp/example.json', ' '.join(required.split()))
+        self.assertIn('    - Orders\n    - Search', rest)
+        self.assertNotIn('DS.REQUIRED} =', ' '.join(rest.split('[3]')[1].split()))
 
     def test_bad_json(self):
         for raw in (b'{', b'null', b'[]', b' ' * 1048577):
@@ -161,3 +166,78 @@ class LocalChecks(unittest.TestCase):
         self.assertEqual(headings, ['1.', '2.', '3.', '4.', '5.', 'If'])
         self.assertEqual(guide.count('bash install.sh --install &&'), 1)
         self.assertIn(r'^Orders\.EU$', guide)
+
+    def test_ascii_separators_and_alignment(self):
+        s.host_guidance('demoapp', '/run/zabbix-jboss/snapshot.json', ['Orders'])
+        report = self.stdout.getvalue().strip()
+        self.assertTrue(report.isascii())
+        self.assertNotIn('\x1b', report)
+        lines = report.splitlines()
+        self.assertEqual(lines[0], '=' * 72)
+        self.assertEqual(lines[1].strip(), 'ZABBIX HOST MACROS')
+        self.assertEqual(lines[2], lines[-1])
+        self.assertEqual(lines[2], lines[0])
+        self.assertLessEqual(max(map(len, lines)), 72)
+        headers = [i for i, line in enumerate(lines) if line.startswith(' [')]
+        self.assertEqual(len(headers), 3)
+        for index, i in enumerate(headers, 1):
+            self.assertTrue(lines[i].startswith(' [%s] ' % index))
+            self.assertEqual(lines[i-1], '-' * 72)
+            self.assertEqual(lines[i+1], '-' * 72)
+        rows = [line for line in lines if line.startswith('  {$JBOSS.')]
+        self.assertEqual(len(rows), 7)
+        self.assertEqual(len({line.index('=') for line in rows}), 1)
+
+    def test_next_command_repeats_new_host_options(self):
+        with patch.dict(s.os.environ, {'MANAGEMENT_PORT': '10099', 'COLLECT_JDBC': '0'}):
+            s.check_result(False)
+            self.assertIn('MANAGEMENT_PORT=10099 COLLECT_JDBC=0 bash install.sh --install',
+                          self.stdout.getvalue())
+            s.check_result(True)
+            last = self.stdout.getvalue().split('NEXT STEP')[-1]
+            self.assertIn('bash install.sh --verify', last)
+            self.assertNotIn('MANAGEMENT_PORT', last)
+            self.assertNotIn('--install', last)
+
+    def test_install_summary_from_first_snapshot(self):
+        fake = SimpleNamespace(LOCK_EX=1, LOCK_NB=2, flock=Mock())
+        with patch.dict(sys.modules, {'fcntl': fake}), patch.object(sys, 'platform', 'linux'), \
+             patch.object(s.os, 'geteuid', create=True, return_value=0), patch.object(s.os, 'umask'), \
+             patch.object(s.os, 'open'), patch.object(s.os, 'close'), \
+             patch.object(s.os, 'O_DIRECTORY', create=True, new=1), \
+             patch.object(s.shutil, 'which', return_value='present'), patch.object(s, 'check_layout'), \
+             patch.object(s, 'probe', return_value=({}, self.user, self.agent, 333)) as probe, \
+             patch.object(s, 'apply', return_value=self.data):
+            s.main(['--install'])
+            self.assertFalse(probe.call_args.kwargs['show_guidance'])
+        report = self.stdout.getvalue()
+        self.assertEqual(report.count('ZABBIX HOST MACROS'), 1)
+        self.assertIn('Orders', report)
+        self.assertIn('INSTALLATION SUCCESSFUL', report)
+        self.assertIn('SETUP OK', report)
+        self.assertIn('Datasources          : 1', report)
+        self.assertIn('Skipped datasources  : 0', report)
+        self.assertIn('bash install.sh --verify', report)
+        self.assertTrue(report.rstrip().endswith('=' * 72))
+
+    def test_agent_snapshot_used_for_summary(self):
+        raw = json.dumps(self.data).encode()
+        with patch.object(s, 'run'), patch.object(s, 'runtime_ok'), \
+             patch.object(s, 'as_user', return_value=raw):
+            self.assertEqual(s.check_service(self.user, self.agent, 333), self.data)
+
+    def test_verify_sections(self):
+        self.verify()
+        report = self.stdout.getvalue()
+        self.assertIn('discovery (1 pool)', report)
+        self.assertEqual(report.count('ZABBIX HOST MACROS'), 1)
+        self.assertIn('Local monitoring status: HEALTHY', report)
+        self.assertIn('Monitoring > Latest data', report)
+        self.assertTrue(report.rstrip().endswith('=' * 72))
+
+    def test_reference_matches_output(self):
+        guide = (ROOT/'QUICKSTART.md').read_text(encoding='utf-8')
+        s.host_guidance('demoapp', '/run/zabbix-jboss/snapshot.json', ['Orders'])
+        self.assertIn(self.stdout.getvalue().strip(), guide)
+        self.assertIn('releases/download/v1.3.2', guide)
+        self.assertIn('pkg=zabbix-jboss-standalone-v1.3.2-MIT.zip', guide)

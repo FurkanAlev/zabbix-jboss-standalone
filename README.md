@@ -1,6 +1,6 @@
 # JBoss AS 7 standalone by Zabbix agent
 
-**v1.3.1** · [MIT License](LICENSE) · Zabbix 8.0 · Linux · Python 3.9+
+**v1.3.2** · [MIT License](LICENSE) · Zabbix 8.0 · Linux · Python 3.9+
 
 A Zabbix 8.0 template for a standalone JBoss AS 7 server on Linux. It reads one local JSON snapshot, discovers standard JDBC pools and collects process metrics through a Zabbix agent. No credentials, Java Gateway, remote JMX or new management listener are required by this design.
 
@@ -21,11 +21,11 @@ A Zabbix 8.0 template for a standalone JBoss AS 7 server on Linux. It reads one 
 
 - **First deployment** — Follow the [quick start](QUICKSTART.md) from download through local verification and the Zabbix dashboard.
 - **Compatible snapshot already available** — Check read permissions and the snapshot schema. Set the snapshot path and process selector under [host macros](#host-macros). Reuse the existing collector.
-- **Running v1.2.1 or v1.3.0** — Keep your existing template and collector. The YAML, collector and units are unchanged. The new setup checks run from the extracted v1.3.1 package.
+- **Running v1.2.1, v1.3.0 or v1.3.1** — Keep your existing template and collector. The YAML, collector and units are unchanged. To see the new terminal reports, run the checks from the extracted v1.3.2 package.
 
 ## Upgrade
 
-**From v1.2.1 or v1.3.0** — No template reimport is needed. For optional local maintenance see [Upgrade or remove the local collector](#upgrade-or-remove-the-local-collector).
+**From v1.2.1, v1.3.0 or v1.3.1** — No template reimport is needed. For optional local maintenance see [Upgrade or remove the local collector](#upgrade-or-remove-the-local-collector).
 
 **Upgrade from 1.2.0 or 1.1.0**. Export your installed template to a private backup first. In Data collection → Templates → Import, use `template_jboss_standalone.yaml`. Enable **Update existing** for template dashboards. Keep **Delete missing** and **Create new** off for this upgrade. Check that the preview only changes the dashboard pages. Any dashboard edits made locally may be replaced on every linked host. Retain the template link, host overrides, agent and timer. Roll back by importing your saved export with dashboard updates enabled. For an upgrade from 1.0.0 also follow [the trigger upgrade steps](ALERTS.md).
 
@@ -51,7 +51,7 @@ Zabbix host macros configure selection and alerts. They do not issue shell comma
 
 ### Automatic setup
 
-Use the [v1.3.1 quick start](QUICKSTART.md) for the exact download commands, integrity checks and host configuration. Download the complete ZIP and its checksum from the [release page](https://github.com/FurkanAlev/zabbix-jboss-standalone/releases/tag/v1.3.1). The standalone YAML only configures Zabbix.
+Use the [v1.3.2 quick start](QUICKSTART.md) for the exact download commands, integrity checks and host configuration. Download the complete ZIP and its checksum from the [release page](https://github.com/FurkanAlev/zabbix-jboss-standalone/releases/tag/v1.3.2). The standalone YAML only configures Zabbix.
 
 | Command from the extracted directory as root | What it does |
 | --- | --- |
@@ -59,16 +59,18 @@ Use the [v1.3.1 quick start](QUICKSTART.md) for the exact download commands, int
 | `bash install.sh --install` | Repeats preflight, installs the files below, validates the units and checks the first snapshot as the agent account before enabling one timer. Attempts rollback on activation failure. |
 | `bash install.sh --verify` | Reads installed state and checks the current snapshot as the agent account. Returns 0 for healthy, 2 for warnings and 1 for a failed local check. Supports the stock layout. |
 
+The **ZABBIX HOST MACROS** report separates **[1] Required host overrides**, **[2] Keep template defaults** and **[3] Optional alert settings**. See the [sample terminal report](QUICKSTART.md#2-download-and-check-on-the-jboss-host). The installer leaves Zabbix configuration to the operator.
+
 No JBoss or agent restart is required. A successful one-shot service becomes inactive between runs. Check **Monitoring → Latest data** to confirm delivery to Zabbix. Keep local output private.
 
 **Overrides for a new installation.** Setup reads the standard native socket binding and port offset from the selected standalone XML, checks JVM properties and falls back to port 9999. It verifies that the JVM owns a matching listener. For a custom controller, set `MANAGEMENT_PORT` to the actual native port. To skip unsupported prepared statement cache counters, use `COLLECT_JDBC=0`. Repeat any overrides with both commands, for example `MANAGEMENT_PORT=10099 bash install.sh --check` then `MANAGEMENT_PORT=10099 bash install.sh --install`. Unrecognized GC or class memory resources remain unconfigured. Use the manual steps below for custom identities, paths or settings.
 
 ### Upgrade or remove the local collector
 
-- **Already on v1.2.1 or v1.3.0** — The YAML, collector and unit examples are unchanged. No upgrade is required. Keep any working legacy installation in place.
+- **Already on v1.2.1, v1.3.0 or v1.3.1** — The YAML, collector and unit examples are unchanged. No upgrade is required. Keep any working legacy installation in place.
 - **Standard layout** — `bash install.sh --check` detects the existing service. `bash install.sh --upgrade` backs up the five installed files under `/var/backups/zabbix-jboss/`, keeps the environment file unchanged, refreshes the stock code and units, tests collection and enables the timer. If the operation fails, setup attempts to restore the previous files and timer state. The backup contains local configuration. Keep it private.
 - **Removal** — Run `bash uninstall.sh --check` first, then `bash uninstall.sh --remove` only to remove the verified installation. It backs up the five files, stops and disables the collector timer, removes the local collector, environment, unit files, tmpfiles rule and runtime snapshot, and retains backups. Zabbix host settings and history remain in place. Adjust monitoring before removal to avoid stale-data alerts.
-- **Other layouts** — Both operations require the stock v1.2.1 through v1.3.1 layout, simple environment entries and matching unit contents and file modes. The scripts refuse legacy `jboss-monitor` installations, custom units, conflicting paths or systemd overrides. Do not run a second timer alongside an existing collector.
+- **Other layouts** — Both operations require the stock v1.2.1 through v1.3.2 layout, simple environment entries and matching unit contents and file modes. The scripts refuse legacy `jboss-monitor` installations, custom units, conflicting paths or systemd overrides. Do not run a second timer alongside an existing collector.
 
 The installer tests simulate service operations and rollback. Run the local check before making changes on a real host.
 
@@ -231,12 +233,12 @@ Offline checks validate the export, layout, selectors, sample labels and trigger
 
 | Environment | Validation |
 | --- | --- |
-| Debian, JBoss AS 7.1.1.Final standalone, JDK 7, PostgreSQL, Agent 2 | Live collector with one standard datasource and v1.3.0 preflight |
+| Debian, JBoss AS 7.1.1.Final standalone, JDK 7, PostgreSQL, Agent 2 | Live collection with one standard datasource, including v1.3.1 fresh installation and local verification |
 | Zabbix 8.0 | Live template import, discovery, dashboard and expression checks |
-| v1.3.1 guidance and verification | Offline checks with synthetic snapshots, simulated service states and agent access. Validate on the target host using the quick start. |
+| v1.3.2 terminal reports | Offline checks with synthetic snapshots, simulated service states and agent access. Validate on the target host using the quick start. |
 | Other EAP, WildFly, JVM and Linux versions | Compatibility unconfirmed |
 
- The 1.2.1 Overview and Diagnostics pages were visually checked on Zabbix 8.0 with normal values. Other dashboard layouts, multiple pools, fallback cases and warning-to-critical transitions have offline checks. Test your own deployment before enabling notifications. Production outage handling, notification delivery and every JVM implementation are outside this validation.
+The 1.2.1 Overview and Diagnostics pages were visually checked on Zabbix 8.0 with normal values. Other dashboard layouts, multiple pools, fallback cases and warning-to-critical transitions have offline checks. Test your own deployment before enabling notifications. Production outage handling, notification delivery and every JVM implementation are outside this validation.
 
 ## Reporting issues
 
