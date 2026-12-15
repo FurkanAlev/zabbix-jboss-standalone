@@ -34,7 +34,7 @@ def sources():
     data = {}
     for name, digest in EXPECTED.items():
         b = (ROOT / name).read_bytes()
-        need(hashlib.sha256(b).hexdigest() == digest, 'v1.3.0 checksum mismatch for ' + name)
+        need(hashlib.sha256(b).hexdigest() == digest, 'v1.3.1 checksum mismatch for ' + name)
         data[Path(name).name] = b
     return data
 
@@ -271,7 +271,7 @@ def runtime_ok(uid, gid, snapshot=False):
 
 
 def read_existing(files):
-    # Only adopt the known stock v1.2.1/v1.3.0 layout. Preserve the local env verbatim.
+    # Only adopt the known stock v1.2.1 through v1.3.1 layout. Preserve the local env verbatim.
     trusted(APP, True)
     trusted(CFG, True)
     need(set(APP.iterdir())=={SCRIPT} and set(CFG.iterdir())=={ENV}, 'Unexpected files in managed directories')
@@ -413,7 +413,133 @@ def apply(new, user, agent, gid, old=None):
         raise
 
 
-def probe(files,existing):
+
+def host_guidance(username, snapshot, pools):
+    """Compare local values to the released template, never to a live Zabbix host."""
+    print('\nZabbix host macros (compare effective values in the frontend)')
+    print('The installer does not edit Zabbix. Enter only the value on the right.')
+    settings = [
+        ('PROC.USER', username, 'appserver'),
+        ('SNAPSHOT', str(snapshot), '/run/zabbix-jboss/snapshot.json'),
+        ('DS.MATCHES', '.*', '.*'),
+        ('DS.NOT_MATCHES', '^$', '^$'),
+        ('DS.REQUIRED', '*', '*'),
+    ]
+    print('\nREQUIRED HOST OVERRIDES (relative to stock defaults)')
+    changed = False
+    for key, value, default in settings:
+        if value != default:
+            changed = True
+            print('  {$JBOSS.' + key + '} = ' + value)
+    if not changed:
+        print('  None. Check for previous host overrides.')
+    print('\nKEEP TEMPLATE DEFAULTS (no need to enter these)')
+    for key, value, default in settings:
+        if value == default:
+            print('  {$JBOSS.' + key + '} = ' + value)
+    print('  .* discovers all supported pools. * disables only the required-pool check.')
+    print('\nOPTIONAL ALERT SETTINGS')
+    print('  To require one pool, set {$JBOSS.DS.REQUIRED} to ONE exact name below.')
+    print('  Available choices:', ', '.join(sorted(pools)))
+    print('  Keep * if no specific pool is mandatory. Discovery is independent.')
+    print('  For quiet testing only, temporarily set {$JBOSS.ALERTS.ENABLED} to 0.')
+    print('  After checking Latest data, restore the original setting (normally 1).\n')
+
+
+# The child opens the snapshot with the agent identity. Never execute a file
+# from the application-writable runtime directory or log its raw contents.
+READ_SNAPSHOT = """
+import os, stat, sys
+fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+with os.fdopen(fd, 'rb') as stream:
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_size > 1048576:
+        sys.exit(1)
+    sys.stdout.buffer.write(stream.read(1048577))
+"""
+
+
+def nonnegative(value):
+    return type(value) is int and value >= 0
+
+
+def check_snapshot(raw, cfg):
+    need(len(raw) <= 1048576, 'Snapshot exceeds the verification size limit')
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise ValueError('Invalid snapshot JSON. Inspect the collector journal.') from None
+    need(isinstance(data, dict) and nonnegative(data.get('ts')), 'Invalid snapshot timestamp')
+    age = int(time.time()) - data['ts']
+    need(-5 <= age < 120, 'Snapshot age outside the local check window: %d seconds' % age)
+    print('[PASS] Snapshot JSON and freshness (%d seconds old)' % age)
+    need(data.get('state') == 'running' and data.get('running') == 1, 'JBoss is not running')
+    need(nonnegative(data.get('uptime')), 'Missing JVM uptime')
+    for field, key in [('heap', 'used'), ('nonheap', 'used'), ('threads', 'thread-count')]:
+        section = data.get(field)
+        need(isinstance(section, dict) and nonnegative(section.get(key)),
+             'Missing JVM metric: ' + field + '.' + key)
+    print('[PASS] JVM state, uptime, heap, non-heap and threads')
+    pools = data.get('pools')
+    need(isinstance(pools, dict) and pools and data.get('skipped') == 0,
+         'Missing or skipped standard pools. Check pool statistics and the collector journal.')
+    warnings = []
+    for name, metrics in pools.items():
+        need(re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,79}', name), 'Invalid datasource name')
+        need(isinstance(metrics, dict) and nonnegative(metrics.get('AvailableCount'))
+             and nonnegative(metrics.get('ActiveCount')), 'Missing JDBC pool counters for ' + name)
+        if metrics.get('valid') != 1:
+            warnings.append('Capacity estimate unavailable for ' + name)
+        if metrics['AvailableCount'] == 0:
+            warnings.append('No available capacity for ' + name)
+    discovery = data.get('discovery')
+    need(isinstance(discovery, list) and len(discovery) == len(pools)
+         and all(isinstance(row, dict) and isinstance(row.get('{#DS}'), str) for row in discovery)
+         and {row['{#DS}'] for row in discovery} == set(pools),
+         'Datasource discovery list does not match the collected pools')
+    print('[PASS] JDBC pool counters and discovery (%d pools)' % len(pools))
+    if data.get('extended') != 1:
+        warnings.append('Optional counter collection incomplete. Inspect the service journal.')
+    for option, section, counter in [('OLD_GC', 'oldgc', 'collection-count'),
+                                     ('YOUNG_GC', 'younggc', 'collection-count'),
+                                     ('CLASS_POOL', 'classmem', 'used')]:
+        if cfg.get(option) and not (isinstance(data.get(section), dict)
+                                   and nonnegative(data[section].get(counter))):
+            warnings.append('Configured counter unavailable: ' + option)
+    return pools, warnings
+
+
+def verify(files):
+    """Read installed state only. Do not run the CLI or publish a new snapshot."""
+    check_layout(True)
+    _, cfg, name, group = read_existing(files)
+    print('[PASS] Installed collector, units, configuration and file permissions')
+    need(system_value(TIMER.name, 'UnitFileState') == 'enabled'
+         and system_value(TIMER.name, 'ActiveState') == 'active',
+         'Timer must be enabled and active. Check systemctl status zabbix-jboss.timer')
+    print('[PASS] Timer enabled and active')
+    need(system_value(SERVICE.name, 'Result') == 'success'
+         and system_value(SERVICE.name, 'ActiveState') in ('inactive', 'activating', 'active'),
+         'Last collector run failed. Check journalctl -u zabbix-jboss.service -n 12')
+    print('[PASS] Collector service result (oneshot can be inactive)')
+    user, agent, gid, live_group, home, _, _ = identities()
+    need((user.pw_name, live_group) == (name, group), 'Installed and running identities differ')
+    need(Path(cfg['JBOSS_HOME']).resolve() == home.resolve(), 'JBOSS_HOME differs from running JVM')
+    print('[PASS] One matching standalone Java process and expected service accounts')
+    runtime_ok(user.pw_uid, gid, True)
+    raw = as_user(agent, gid, PY + ['-c', READ_SNAPSHOT, str(SNAP)], {})
+    print('[PASS] Snapshot permissions and read access as ' + agent.pw_name)
+    pools, warnings = check_snapshot(raw, cfg)
+    host_guidance(name, cfg['SNAPSHOT'], pools)
+    for warning in warnings:
+        print('[WARN]', warning)
+    print('Local monitoring status:', 'WARNING' if warnings else 'HEALTHY')
+    print('Next: check Monitoring > Latest data in Zabbix. Delivery and SQL access are untested.')
+    return 2 if warnings else 0
+
+
+
+def identities():
     import pwd,grp
     pid,uid,home,jdk,(agent_name,aid,gid),args=inspect_processes()
     user,agent,group=pwd.getpwuid(uid),pwd.getpwuid(aid),grp.getgrgid(gid).gr_name
@@ -421,6 +547,12 @@ def probe(files,existing):
     for name in [user.pw_name,agent.pw_name,group]:
         need(IDENTITY.fullmatch(name),'Unsupported user or group name')
     print('JBoss user:',user.pw_name,' PID:',pid,' Agent:',agent_name,agent.pw_name,' Group:',group)
+    return user, agent, gid, group, home, pid, (jdk, args)
+
+
+def probe(files,existing):
+    user,agent,gid,group,home,pid,(jdk,args)=identities()
+    uid=user.pw_uid
     code=files[SCRIPT.name]
     if existing:
         previous,cfg,name,grpname=existing
@@ -445,28 +577,25 @@ def probe(files,existing):
         env_bytes=''.join(k+'='+v+'\n' for k,v in cfg.items()).encode()
     for k in ('CLASS_POOL','OLD_GC','YOUNG_GC'):
         print(k+'='+cfg.get(k,'(optional, not selected)'))
-    validate(json.loads(as_user(user,user.pw_gid,PY+['-'],cfg,code)))
-    print('Host macros:')
-    print('{$JBOSS.PROC.USER} =',user.pw_name)
-    print('{$JBOSS.SNAPSHOT} =',SNAP)
-    print('{$JBOSS.DS.MATCHES} = .*')
-    print('{$JBOSS.DS.REQUIRED} = *  (or set one required pool name)')
+    sample = json.loads(as_user(user,user.pw_gid,PY+['-'],cfg,code))
+    validate(sample)
+    host_guidance(user.pw_name, cfg['SNAPSHOT'], sample['pools'])
     return render(files,env_bytes,user.pw_name,group),user,agent,gid
 
 
 def main(argv):
     action=argv[0] if argv else '--check'
-    actions=('--check','--install','--upgrade','--check-remove','--remove','--help')
+    actions=('--check','--verify','--install','--upgrade','--check-remove','--remove','--help')
     need(len(argv)<=1 and action in actions, 'Expected one of '+' '.join(actions))
     if action=='--help':
-        print('bash install.sh [--check|--install|--upgrade] or bash uninstall.sh [--check|--remove]')
+        print('bash install.sh [--check|--verify|--install|--upgrade] or bash uninstall.sh [--check|--remove]')
         return
     need(sys.platform=='linux' and sys.version_info>=(3,9),'Requires Linux and Python 3.9+')
     need(os.geteuid()==0,'Run as root from a trusted package')
     import fcntl
     os.umask(0o077)
     removing=action in ('--check-remove','--remove')
-    for name in (('systemctl',) if removing else ('ss','systemctl','systemd-analyze','systemd-tmpfiles')):
+    for name in (('systemctl',) if removing or action=='--verify' else ('ss','systemctl','systemd-analyze','systemd-tmpfiles')):
         need(shutil.which(name),'Missing '+name)
     files=sources()
     existing=action in ('--upgrade','--remove','--check-remove') or (action=='--check' and os.path.lexists(SERVICE))
@@ -474,6 +603,9 @@ def main(argv):
     lock=os.open('/etc/systemd/system',os.O_RDONLY|os.O_DIRECTORY)
     try:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        if action=='--verify':
+            need(os.path.lexists(SERVICE), 'No standard installation found. Run bash install.sh --check')
+            return verify(files)
         check_layout(existing)
         current=read_existing(files) if existing else None
         old=current[0] if current else None
@@ -487,17 +619,20 @@ def main(argv):
             return
         plan=probe(files,current)
         if action=='--check':
-            print('CHECK OK. No changes. Next: bash install.sh', '--upgrade' if current else '--install')
+            print('CHECK OK. No changes. Next: bash install.sh', '--verify' if current else '--install')
+            if not current and (os.getenv('MANAGEMENT_PORT') or os.getenv('COLLECT_JDBC')):
+                print('Repeat your MANAGEMENT_PORT or COLLECT_JDBC overrides with --install.')
             return
         apply(*plan,old=old)
-        print('SETUP OK. zabbix-jboss.timer active. Verify Latest data in Zabbix.')
+        print('SETUP OK. zabbix-jboss.timer active. Next: bash install.sh --verify')
     finally:
         os.close(lock)
 
 
 if __name__=='__main__':
     try:
-        main(sys.argv[1:])
+        sys.exit(main(sys.argv[1:]))
     except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError) as exc:
-        print('STOP:',exc,file=sys.stderr)
+        label = '[FAIL] Local monitoring status: FAILED.' if sys.argv[1:]==['--verify'] else 'STOP:'
+        print(label,exc,file=sys.stderr)
         sys.exit(1)

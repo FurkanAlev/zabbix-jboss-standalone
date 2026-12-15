@@ -1,5 +1,12 @@
 # Change history
 
+## 1.3.1
+
+- Added a [quick start](QUICKSTART.md) with release integrity checks, setup, host macros, dashboard validation and troubleshooting.
+- Separated required host overrides, template defaults and optional alert choices in setup output. A single discovered pool remains optional.
+- Added read-only `bash install.sh --verify` for standard installations, with separate healthy, warning and failure results. Added offline tests for local verification and guidance.
+- Kept the v1.3.0 template, collector and systemd files unchanged. Existing working installations need no reimport or restart.
+
 ## 1.3.0
 
 - Added check-first Linux installation for a single JBoss AS 7 standalone JVM. Setup detects the application account, JDK, native management port, agent identity, standard datasources and supported JVM counters.
